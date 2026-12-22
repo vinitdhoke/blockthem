@@ -5,7 +5,9 @@ const TURN_CLOCK_MS = 120_000;
 const RECONNECT_WINDOW_MS = 20_000;
 const MAX_ROOM_PLAYERS = 4;
 const MAX_CHAT_LEN = 200;
-const ROOM_TTL_MS = 30 * 60 * 1000;
+const WAITING_ROOM_TTL_MS = 2 * 60 * 1000; // destroy unstarted/inactive room after 2 min
+const IDLE_SOCKET_TTL_MS = 2 * 60 * 1000;  // close idle socket not in a game after 2 min
+const ROOM_EXTRA_BUFFER_MS = 60_000;       // +1 min buffer on top of (turnClock * playerCount)
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function generateRoomCode(existing) {
@@ -330,18 +332,32 @@ export class BlockadeHub extends DurableObject {
   }
 
   ensureAlarm() {
-    let hasActive = false;
-    for (const room of this.rooms.values()) {
-      if (room.status === 'playing') {
-        hasActive = true;
-        break;
-      }
-    }
-    if (hasActive && !this.tickTimer) {
-      this.tickTimer = setInterval(() => this.tickRooms(), 500);
-    } else if (!hasActive && this.tickTimer) {
+    const needsTick = this.rooms.size > 0 || this.clients.size > 0;
+    if (needsTick && !this.tickTimer) {
+      this.tickTimer = setInterval(() => this.tickRooms(), 1000);
+    } else if (!needsTick && this.tickTimer) {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
+    }
+  }
+
+  destroyRoomAndSockets(room, reason = 'game_ended') {
+    if (!room || !this.rooms.has(room.code)) return;
+    this.rooms.delete(room.code);
+    for (const seat of room.seats) {
+      const client = seat.clientId ? this.clients.get(seat.clientId) : null;
+      if (client) {
+        client.roomCode = null;
+        client.seat = null;
+        this.clients.delete(client.id);
+        try {
+          client.ws.close(1000, reason);
+        } catch {
+          // already closed
+        }
+      }
+      seat.clientId = null;
+      seat.connected = false;
     }
   }
 
@@ -370,10 +386,20 @@ export class BlockadeHub extends DurableObject {
 
   tickRooms() {
     const now = Date.now();
-    for (const [code, room] of this.rooms.entries()) {
+    for (const [, room] of [...this.rooms.entries()]) {
       if (room.status === 'playing' && room.state) {
         let dirty = false;
         if (this.flushClock(room, now)) dirty = true;
+
+        // Hard maximum room lifetime: (timePerPlayer * playerCount) + 1 minute extra
+        if (room.expiresAt && now >= room.expiresAt && room.state.winner === null) {
+          room.state = eliminatePlayer(room.state, room.state.turn, 'timeout');
+          room.state.winReason = 'timeout';
+          room.status = 'finished';
+          room.updatedAt = now;
+          this.recordMatchResult(room);
+          dirty = true;
+        }
 
         for (let i = 0; i < room.seats.length; i++) {
           const seat = room.seats[i];
@@ -394,10 +420,39 @@ export class BlockadeHub extends DurableObject {
         if (dirty) {
           this.broadcastToRoom(room, { type: 'state_update', room: this.serializeRoom(room) });
         }
-      } else if (now - room.updatedAt > ROOM_TTL_MS && room.seats.every((s) => !s.connected)) {
-        this.rooms.delete(code);
+
+        // Destroy room & close sockets as soon as game finishes
+        if (room.status === 'finished' || room.state.winner !== null) {
+          this.destroyRoomAndSockets(room, 'game_ended');
+        }
+      } else if (room.status === 'waiting') {
+        // Destroy inactive/unstarted room after 2 minutes
+        if (now - room.updatedAt > WAITING_ROOM_TTL_MS) {
+          this.broadcastToRoom(room, {
+            type: 'error',
+            message: 'Room closed due to inactivity.',
+            code: 'ROOM_EXPIRED',
+          });
+          this.destroyRoomAndSockets(room, 'inactive');
+        }
+      } else {
+        this.destroyRoomAndSockets(room, 'game_ended');
       }
     }
+
+    // Close idle standalone sockets not in any room
+    for (const [id, client] of [...this.clients.entries()]) {
+      if (!client.roomCode && now - (client.lastActiveAt ?? now) > IDLE_SOCKET_TTL_MS) {
+        this.removeFromQueue(id);
+        this.clients.delete(id);
+        try {
+          client.ws.close(1000, 'idle');
+        } catch {
+          // ignore
+        }
+      }
+    }
+
     this.ensureAlarm();
   }
 
@@ -531,6 +586,7 @@ export class BlockadeHub extends DurableObject {
     room.state = createInitialState(room.seats.length);
     room.timers = Array(room.seats.length).fill(TURN_CLOCK_MS);
     room.lastTickAt = Date.now();
+    room.expiresAt = Date.now() + TURN_CLOCK_MS * room.seats.length + ROOM_EXTRA_BUFFER_MS;
     room.rematchVotes.clear();
     room.recordedResult = false;
     room.updatedAt = Date.now();
@@ -585,6 +641,7 @@ export class BlockadeHub extends DurableObject {
         state: createInitialState(2),
         timers: [TURN_CLOCK_MS, TURN_CLOCK_MS],
         lastTickAt: Date.now(),
+        expiresAt: Date.now() + TURN_CLOCK_MS * 2 + ROOM_EXTRA_BUFFER_MS,
         rematchVotes: new Set(),
         recordedResult: false,
         updatedAt: Date.now(),
@@ -638,6 +695,9 @@ export class BlockadeHub extends DurableObject {
     }
 
     this.broadcastToRoom(room, { type: 'state_update', room: this.serializeRoom(room) });
+    if (room.status === 'finished') {
+      this.destroyRoomAndSockets(room, 'game_ended');
+    }
     this.ensureAlarm();
   }
 
@@ -655,6 +715,9 @@ export class BlockadeHub extends DurableObject {
     }
 
     this.broadcastToRoom(room, { type: 'state_update', room: this.serializeRoom(room) });
+    if (room.status === 'finished') {
+      this.destroyRoomAndSockets(room, 'resign');
+    }
     this.ensureAlarm();
   }
 
@@ -860,13 +923,16 @@ export class BlockadeHub extends DurableObject {
         rating: 600,
         roomCode: null,
         seat: null,
+        lastActiveAt: Date.now(),
       };
       this.clients.set(id, client);
+      this.ensureAlarm();
 
       this.send(client, { type: 'welcome', clientId: id });
       this.send(client, { type: 'leaderboard', entries: this.getSortedLeaderboard() });
 
       serverWs.addEventListener('message', (event) => {
+        client.lastActiveAt = Date.now();
         let msg;
         try {
           msg = JSON.parse(String(event.data));

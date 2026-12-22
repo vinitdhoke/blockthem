@@ -128,19 +128,10 @@ function clearReplyTimer(): void {
 }
 
 function recordRatingIfOnlineFinished(): void {
-  if (state.game.winner === null || state.ratingRecordedForGame) return;
-  const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
+  if (state.mode !== 'online' || state.game.winner === null || state.ratingRecordedForGame) return;
+  const mySeat = state.mySeat ?? 0;
   const won = state.game.winner === mySeat;
   state.ratingRecordedForGame = true;
-
-  if (state.mode === 'bots') {
-    // Still record played game & win/loss on server leaderboard (keep Online Elo unchanged)
-    void reportMatchResultOnServer(state.profile.playerId, state.profile.rating, won, false).then((res) => {
-      if (res?.user) applyServerUser(res.user);
-      if (res?.leaderboard) state.leaderboard = res.leaderboard;
-    });
-    return;
-  }
 
   let oppRating: number | null = null;
   if (state.matchedOpponent) {
@@ -897,8 +888,9 @@ function bindEvents(): void {
   });
   root.querySelector('#btn-rematch')?.addEventListener('click', () => {
     if (state.mode === 'online' && !state.matchedOpponent) {
-      online.requestRematch();
-      showToast('Rematch requested');
+      // Room socket is destroyed after game end; start a fresh online match cleanly
+      leaveToHome();
+      root.querySelector<HTMLButtonElement>('#home-play-online')?.click();
     } else if (state.mode === 'online' && state.matchedOpponent) {
       launchSeamlessMatchedGame();
     } else {

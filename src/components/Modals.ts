@@ -105,7 +105,7 @@ function renderLeaderboardModal(state: AppState): string {
                           ${renderAvatarBadge(e.avatar, 'sm')}
                           <span>${escapeHtml(e.name)}</span>
                         </span>
-                        <span class="lb-stats">${typeof e.rating === 'number' ? `${e.rating} · ` : ''}${e.wins}W · ${e.losses}L</span>
+                        <span class="lb-stats">${typeof e.rating === 'number' ? e.rating : 600}</span>
                       </div>`,
                     )
                     .join('')}
