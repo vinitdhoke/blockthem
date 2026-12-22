@@ -77,3 +77,15 @@ export async function fetchLeaderboardFromServer(): Promise<LeaderboardEntry[]> 
   const data = (await res.json()) as { entries?: LeaderboardEntry[] };
   return Array.isArray(data.entries) ? data.entries : [];
 }
+
+export async function sendPresenceHeartbeat(playerId: string): Promise<void> {
+  try {
+    await fetch('/api/heartbeat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId }),
+    });
+  } catch {
+    // ignore transient offline errors
+  }
+}

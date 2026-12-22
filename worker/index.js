@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createInitialState, applyAction, eliminatePlayer } from '../backend/src/engine.js';
+import { ADMIN_HTML } from './adminPage.js';
 
 const TURN_CLOCK_MS = 120_000;
 const RECONNECT_WINDOW_MS = 20_000;
@@ -8,7 +9,34 @@ const MAX_CHAT_LEN = 200;
 const WAITING_ROOM_TTL_MS = 2 * 60 * 1000; // destroy unstarted/inactive room after 2 min
 const IDLE_SOCKET_TTL_MS = 2 * 60 * 1000;  // close idle socket not in a game after 2 min
 const ROOM_EXTRA_BUFFER_MS = 60_000;       // +1 min buffer on top of (turnClock * playerCount)
+const ACTIVE_WINDOW_MS = 5 * 60 * 1000;    // 5-min active user window
+const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const ADMIN_COOKIE_NAME = 'blockthem_admin_session';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function utcDayKey(ts = Date.now()) {
+  const d = new Date(ts);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+async function sha256Hex(text) {
+  const data = new TextEncoder().encode(text);
+  const hash = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function getCookie(request, name) {
+  const header = request.headers.get('Cookie') || '';
+  for (const part of header.split(';')) {
+    const trimmed = part.trim();
+    const idx = trimmed.indexOf('=');
+    if (idx === -1) continue;
+    if (trimmed.slice(0, idx) === name) {
+      return decodeURIComponent(trimmed.slice(idx + 1));
+    }
+  }
+  return null;
+}
 
 function generateRoomCode(existing) {
   for (let attempt = 0; attempt < 24; attempt++) {
@@ -104,7 +132,161 @@ export class BlockthemHub extends DurableObject {
           updated_at INTEGER NOT NULL
         )
       `);
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS admins (
+          username TEXT PRIMARY KEY,
+          password_hash TEXT NOT NULL,
+          salt TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        )
+      `);
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS admin_sessions (
+          token TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          expires_at INTEGER NOT NULL
+        )
+      `);
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS daily_visits (
+          day TEXT NOT NULL,
+          player_id TEXT NOT NULL,
+          first_seen_at INTEGER NOT NULL,
+          last_seen_at INTEGER NOT NULL,
+          visits INTEGER NOT NULL DEFAULT 1,
+          PRIMARY KEY (day, player_id)
+        )
+      `);
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS active_presence (
+          player_id TEXT PRIMARY KEY,
+          last_seen_at INTEGER NOT NULL
+        )
+      `);
+
+      // Direct DB seed for admin account (salted SHA-256 hash)
+      const existingAdmin = this.ctx.storage.sql
+        .exec(`SELECT username FROM admins WHERE username = ?`, 'bintoo')
+        .toArray()[0];
+      if (!existingAdmin) {
+        const salt = 'blockthem_admin_salt_v1';
+        const hash = await sha256Hex(`${salt}:Bintoo@1996`);
+        this.ctx.storage.sql.exec(
+          `INSERT OR IGNORE INTO admins (username, password_hash, salt, created_at) VALUES (?, ?, ?, ?)`,
+          'bintoo',
+          hash,
+          salt,
+          Date.now(),
+        );
+      }
     });
+  }
+
+  recordVisit(playerId, incrementVisits = false) {
+    const cleanId = String(playerId || '').trim().slice(0, 64);
+    if (!cleanId) return;
+    const now = Date.now();
+    const day = utcDayKey(now);
+
+    this.ctx.storage.sql.exec(
+      `INSERT INTO active_presence (player_id, last_seen_at)
+       VALUES (?, ?)
+       ON CONFLICT(player_id) DO UPDATE SET last_seen_at = excluded.last_seen_at`,
+      cleanId,
+      now,
+    );
+
+    const visitInc = incrementVisits ? 1 : 0;
+    this.ctx.storage.sql.exec(
+      `INSERT INTO daily_visits (day, player_id, first_seen_at, last_seen_at, visits)
+       VALUES (?, ?, ?, ?, 1)
+       ON CONFLICT(day, player_id) DO UPDATE SET
+         last_seen_at = excluded.last_seen_at,
+         visits = daily_visits.visits + ?`,
+      day,
+      cleanId,
+      now,
+      now,
+      visitInc,
+    );
+  }
+
+  verifyAdminSession(request) {
+    const token = getCookie(request, ADMIN_COOKIE_NAME);
+    if (!token) return null;
+    const now = Date.now();
+    const row = this.ctx.storage.sql
+      .exec(`SELECT username, expires_at FROM admin_sessions WHERE token = ?`, token)
+      .toArray()[0];
+    if (!row || row.expires_at < now) {
+      if (row) {
+        this.ctx.storage.sql.exec(`DELETE FROM admin_sessions WHERE token = ?`, token);
+      }
+      return null;
+    }
+    return { token, username: row.username };
+  }
+
+  getAdminStats() {
+    const now = Date.now();
+    const activeCutoff = now - ACTIVE_WINDOW_MS;
+    const today = utcDayKey(now);
+
+    const activeRow = this.ctx.storage.sql
+      .exec(`SELECT COUNT(*) AS cnt FROM active_presence WHERE last_seen_at >= ?`, activeCutoff)
+      .toArray()[0];
+    const totalUsersRow = this.ctx.storage.sql
+      .exec(`SELECT COUNT(*) AS cnt FROM users`)
+      .toArray()[0];
+    const totalGamesRow = this.ctx.storage.sql
+      .exec(`SELECT COALESCE(SUM(games), 0) AS total FROM users`)
+      .toArray()[0];
+    const todayRow = this.ctx.storage.sql
+      .exec(`SELECT COUNT(*) AS cnt FROM daily_visits WHERE day = ?`, today)
+      .toArray()[0];
+
+    const dailyVisits = this.ctx.storage.sql
+      .exec(
+        `SELECT day, COUNT(*) AS uniqueUsers, COALESCE(SUM(visits), 0) AS totalVisits
+         FROM daily_visits
+         GROUP BY day
+         ORDER BY day DESC
+         LIMIT 30`,
+      )
+      .toArray();
+
+    const recentUsers = this.ctx.storage.sql
+      .exec(
+        `SELECT u.player_id, u.name, u.avatar, u.rating, u.wins, u.losses, u.games,
+                COALESCE(p.last_seen_at, u.updated_at) AS last_seen_at
+         FROM users u
+         LEFT JOIN active_presence p ON p.player_id = u.player_id
+         ORDER BY last_seen_at DESC
+         LIMIT 25`,
+      )
+      .toArray()
+      .map((r) => ({
+        playerId: r.player_id,
+        name: r.name,
+        avatar: r.avatar,
+        rating: r.rating ?? 600,
+        wins: r.wins ?? 0,
+        losses: r.losses ?? 0,
+        games: r.games ?? 0,
+        lastSeenAt: r.last_seen_at,
+      }));
+
+    return {
+      activeUsers: Math.max(activeRow?.cnt ?? 0, this.clients.size),
+      liveSockets: this.clients.size,
+      liveRooms: this.rooms.size,
+      queuedPlayers: this.matchQueue.length,
+      todayVisits: todayRow?.cnt ?? 0,
+      totalUsers: totalUsersRow?.cnt ?? 0,
+      totalGames: totalGamesRow?.total ?? 0,
+      dailyVisits,
+      recentUsers,
+    };
   }
 
   formatUserRow(row) {
@@ -863,12 +1045,86 @@ export class BlockthemHub extends DurableObject {
       );
     }
 
+    if (url.pathname === '/api/admin/login' && request.method === 'POST') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {
+        return Response.json({ error: 'Invalid JSON' }, { status: 400 });
+      }
+      const username = String(body.username || '').trim();
+      const password = String(body.password || '');
+      const row = this.ctx.storage.sql
+        .exec(`SELECT username, password_hash, salt FROM admins WHERE username = ?`, username)
+        .toArray()[0];
+      if (!row) {
+        return Response.json({ error: 'Invalid username or password' }, { status: 401 });
+      }
+      const computed = await sha256Hex(`${row.salt}:${password}`);
+      if (computed !== row.password_hash) {
+        return Response.json({ error: 'Invalid username or password' }, { status: 401 });
+      }
+      const token = `${crypto.randomUUID()}-${crypto.randomUUID()}`;
+      const expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
+      this.ctx.storage.sql.exec(
+        `INSERT INTO admin_sessions (token, username, expires_at) VALUES (?, ?, ?)`,
+        token,
+        row.username,
+        expiresAt,
+      );
+      return new Response(JSON.stringify({ ok: true, username: row.username }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Set-Cookie': `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${Math.floor(ADMIN_SESSION_TTL_MS / 1000)}`,
+        },
+      });
+    }
+
+    if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
+      const token = getCookie(request, ADMIN_COOKIE_NAME);
+      if (token) {
+        this.ctx.storage.sql.exec(`DELETE FROM admin_sessions WHERE token = ?`, token);
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Set-Cookie': `${ADMIN_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
+        },
+      });
+    }
+
+    if (url.pathname === '/api/admin/stats' && request.method === 'GET') {
+      const session = this.verifyAdminSession(request);
+      if (!session) {
+        return Response.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      return Response.json(this.getAdminStats(), {
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
+    if (url.pathname === '/api/heartbeat' && request.method === 'POST') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {
+        return Response.json({ ok: false }, { status: 400, headers: CORS_HEADERS });
+      }
+      if (body.playerId) {
+        this.recordVisit(body.playerId, false);
+      }
+      return Response.json({ ok: true }, { headers: CORS_HEADERS });
+    }
+
     if (url.pathname === '/api/user' && request.method === 'GET') {
       const id = url.searchParams.get('id');
       if (!id) {
         return Response.json({ error: 'Missing id' }, { status: 400, headers: CORS_HEADERS });
       }
       const user = this.getOrCreateUser(id);
+      this.recordVisit(id, true);
       return Response.json({ user }, { headers: CORS_HEADERS });
     }
 
@@ -883,6 +1139,7 @@ export class BlockthemHub extends DurableObject {
         return Response.json({ error: 'Missing playerId' }, { status: 400, headers: CORS_HEADERS });
       }
       const user = this.updateUser(body.playerId, body);
+      this.recordVisit(body.playerId, false);
       return Response.json({ user }, { headers: CORS_HEADERS });
     }
 
@@ -902,6 +1159,7 @@ export class BlockthemHub extends DurableObject {
         Boolean(body.won),
         body.updateRating !== false,
       );
+      this.recordVisit(body.playerId, false);
       return Response.json(result, { headers: CORS_HEADERS });
     }
 
@@ -957,6 +1215,7 @@ export class BlockthemHub extends DurableObject {
               client.name = user.name;
               client.avatar = user.avatar;
               client.rating = user.rating;
+              this.recordVisit(client.playerId, false);
               this.send(client, { type: 'profile_synced', user });
             }
             const existing = this.findRoomByPlayerId(client.playerId);
@@ -1024,6 +1283,15 @@ export class BlockthemHub extends DurableObject {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/admin' || url.pathname === '/admin/') {
+      return new Response(ADMIN_HTML, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
     if (
       url.pathname === '/ws' ||
       url.pathname === '/health' ||

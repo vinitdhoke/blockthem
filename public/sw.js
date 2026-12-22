@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blockthem-pwa-v7';
+const CACHE_NAME = 'blockthem-pwa-v8';
 // Minimal install shell (< 4 KB total) so service worker installs instantaneously
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png'];
 
@@ -29,7 +29,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/ws') ||
     url.pathname.startsWith('/health') ||
     url.pathname.startsWith('/leaderboard') ||
-    url.pathname.startsWith('/api/')
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/admin')
   ) {
     return;
   }

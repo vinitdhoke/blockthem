@@ -17,6 +17,7 @@ import {
   fetchLeaderboardFromServer,
   fetchUserFromServer,
   reportMatchResultOnServer,
+  sendPresenceHeartbeat,
   updateUserOnServer,
   type ServerUser,
 } from './game/api';
@@ -1140,4 +1141,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 render();
 void hydrateUserFromServer();
+
+// Keep active presence updated every 60s while tab is visible
+window.setInterval(() => {
+  if (document.visibilityState === 'visible') {
+    void sendPresenceHeartbeat(state.profile.playerId);
+  }
+}, 60_000);
 void checkRoomDeepLink();
