@@ -1,9 +1,9 @@
 /**
- * Adsterra Script — Full-Screen Post-Game Interstitial
+ * Adsterra Script — Sandboxed Full-Screen Post-Game Interstitial
  *
- * Testing mode:
- * - GRACE_PERIOD_MS = 0 (shows after every game ends immediately)
- * - Set GRACE_PERIOD_MS = 5 * 60 * 1000 when ready to restore the 5-minute ad-free window.
+ * The script runs inside a dedicated iframe so it can ONLY execute while the
+ * post-game ad overlay is open — closing the overlay destroys the iframe and
+ * prevents popunder listeners from leaking into gameplay or the home screen.
  */
 export const ADSTERRA_CONFIG = {
   enabled: true,
@@ -55,13 +55,47 @@ export function shouldShowEndGameAd(): boolean {
   return ADSTERRA_CONFIG.enabled && getAdGraceRemainingMs() === 0;
 }
 
-/** Mounts the Adsterra script inside the full-screen interstitial container. */
+/**
+ * Mounts the Adsterra script inside an isolated iframe so closing the
+ * post-game overlay completely removes all listeners and prevents popunders elsewhere.
+ */
 export function mountAdsterraInterstitial(container: HTMLElement | null): void {
   if (!container || !ADSTERRA_CONFIG.enabled) return;
 
   container.innerHTML = '';
-  const script = document.createElement('script');
-  script.setAttribute('data-cfasync', 'false');
-  script.src = ADSTERRA_CONFIG.scriptUrl;
-  container.appendChild(script);
+  const iframe = document.createElement('iframe');
+  iframe.style.width = '100%';
+  iframe.style.height = '100%';
+  iframe.style.border = '0';
+  iframe.style.minHeight = '320px';
+  iframe.setAttribute(
+    'sandbox',
+    'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms',
+  );
+  iframe.srcdoc = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #fffdf8;
+        font-family: system-ui, -apple-system, sans-serif;
+        color: #84654e;
+      }
+    </style>
+  </head>
+  <body>
+    <script data-cfasync="false" src="${ADSTERRA_CONFIG.scriptUrl}"></script>
+  </body>
+</html>`;
+
+  container.appendChild(iframe);
 }

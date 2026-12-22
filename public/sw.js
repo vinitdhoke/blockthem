@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blockthem-pwa-v4';
+const CACHE_NAME = 'blockthem-pwa-v5';
 // Minimal install shell (< 4 KB total) so service worker installs instantaneously
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png'];
 
