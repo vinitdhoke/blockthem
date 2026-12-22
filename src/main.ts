@@ -518,10 +518,6 @@ function bindEvents(): void {
 
   // Dock & Board
   root.querySelector('#btn-resign')?.addEventListener('click', handleResign);
-  root.querySelector('#btn-restart')?.addEventListener('click', () => {
-    if (state.mode === 'online') leaveToHome();
-    else startBotGame();
-  });
   root.querySelectorAll<SVGRectElement>('.tile-move-target').forEach((el) => {
     el.addEventListener('click', () => {
       executeAction({

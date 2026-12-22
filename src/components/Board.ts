@@ -87,7 +87,7 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
       }
 
       parts.push(
-        `<rect class="tile${isTarget ? ' tile-move-target' : ''}" data-cell-row="${r}" data-cell-col="${c}" x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="8" fill="${fill}" />`,
+        `<rect class="tile${isTarget ? ' tile-move-target' : ''}" data-cell-row="${r}" data-cell-col="${c}" x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="8" fill="${fill}" stroke="#d9bc92" stroke-width="1.6" />`,
       );
 
       // Player finish place color overlays

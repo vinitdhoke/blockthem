@@ -9,6 +9,15 @@ export function renderHomeScreen(state: AppState): string {
       <span class="bg-orb orb-2"></span>
       <span class="bg-orb orb-3"></span>
     </div>
+    <header class="home-topbar">
+      <button class="nav-pill" id="home-profile" title="Profile" aria-label="Profile">
+        ${renderAvatarBadge(state.profile.avatar, 'sm')} ${escapeHtml(state.profile.name)}
+      </button>
+      <div class="top-actions">
+        <button class="icon-btn" id="home-leaderboard" title="Leaderboard" aria-label="Leaderboard">🏆</button>
+        <button class="icon-btn" id="home-settings" title="Settings" aria-label="Settings">⚙️</button>
+      </div>
+    </header>
     <main class="home-screen">
       <div class="home-logo-block">
         <div class="home-logo">${buildLogoSVG(42)}</div>
@@ -20,12 +29,6 @@ export function renderHomeScreen(state: AppState): string {
         <button class="btn btn-terracotta home-btn-lg" id="home-play-bots">🤖 Play with Bots</button>
         <button class="btn btn-cream home-btn-sm" id="home-personal-room">🏠 Personal Room</button>
       </div>
-
-      <nav class="home-nav-row" aria-label="Menu">
-        <button class="nav-pill" id="home-leaderboard">🏆 Leaderboard</button>
-        <button class="nav-pill" id="home-profile">${renderAvatarBadge(state.profile.avatar, 'sm')} ${escapeHtml(state.profile.name)}</button>
-        <button class="nav-pill" id="home-settings">⚙️ Settings</button>
-      </nav>
     </main>
   `;
 }

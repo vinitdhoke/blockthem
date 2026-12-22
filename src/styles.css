@@ -328,6 +328,21 @@ body {
 }
 
 /* Home screen */
+.home-topbar {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 540px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 10;
+}
+
 .home-screen {
   width: 100%;
   max-width: 380px;
@@ -716,6 +731,20 @@ body {
 
 .handle-bar.h { width: 38px; height: 10px; }
 .handle-bar.v { width: 10px; height: 28px; }
+
+.dock-wall-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #fff3dd;
+  border: 2px solid #dfcaa8;
+  box-shadow: inset 0 2px 3px rgba(92, 58, 28, 0.08);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--walnut);
+}
 
 .dock-actions {
   display: flex;

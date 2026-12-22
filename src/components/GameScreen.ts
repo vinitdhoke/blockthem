@@ -81,6 +81,9 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
     `;
   }).join('');
 
+  const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
+  const myWallsLeft = game.wallsLeft[mySeat] ?? 0;
+
   return `
     <header class="topbar">
       <button class="brand" id="btn-home" title="Home">
@@ -130,9 +133,12 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
             <span class="handle-bar v"></span>
           </div>
         </div>
+        <div class="dock-wall-count" title="Your remaining walls">
+          <span class="wall-icon"></span>
+          <span>${myWallsLeft}</span>
+        </div>
         <div class="dock-actions">
           ${game.winner === null ? `<button class="btn btn-danger" id="btn-resign">Resign</button>` : ''}
-          <button class="btn btn-cream" id="btn-restart">${state.mode === 'online' ? 'Leave' : 'New'}</button>
         </div>
       </section>
     </main>
