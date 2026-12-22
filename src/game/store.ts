@@ -22,7 +22,8 @@ export type Modal =
   | 'leaderboard'
   | 'settings'
   | 'profile'
-  | 'chat';
+  | 'chat'
+  | 'install';
 
 export interface MatchedOpponent {
   name: string;
@@ -58,6 +59,8 @@ export interface AppState {
   chatMessages: ChatMessage[];
   chatDraft: string;
   unreadChat: boolean;
+  isInstalled: boolean;
+  canNativeInstall: boolean;
   toastText: string;
   toastVisible: boolean;
 }
@@ -92,6 +95,11 @@ export function createAppState(): AppState {
     chatMessages: [],
     chatDraft: '',
     unreadChat: false,
+    isInstalled:
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true),
+    canNativeInstall: false,
     toastText: '',
     toastVisible: false,
   };

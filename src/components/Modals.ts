@@ -19,6 +19,8 @@ export function renderModal(state: AppState): string {
       return renderSettingsModal(state);
     case 'chat':
       return renderChatModal(state);
+    case 'install':
+      return renderInstallModal();
     default:
       return '';
   }
@@ -203,6 +205,26 @@ function renderChatModal(state: AppState): string {
           <button class="btn btn-teal" id="chat-send">Send</button>
         </div>
         <div class="char-count" id="chat-count">${state.chatDraft.length}/${MAX_CHAT_LEN}</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderInstallModal(): string {
+  return `
+    <div class="overlay" data-close-modal="1">
+      <div class="card">
+        <div class="card-header">
+          <h2>📲 Add to Home Screen</h2>
+          <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
+        </div>
+        <div class="setting-row">
+          <span>1. Tap the <strong>Share</strong> / <strong>Menu (⋮)</strong> button</span>
+        </div>
+        <div class="setting-row">
+          <span>2. Tap <strong>Add to Home Screen</strong></span>
+        </div>
+        <button class="btn btn-green home-btn-lg" id="modal-close-done">Got it!</button>
       </div>
     </div>
   `;

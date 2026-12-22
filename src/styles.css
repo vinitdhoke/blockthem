@@ -410,6 +410,11 @@ body {
   border-radius: 999px;
 }
 
+.home-install-btn {
+  align-self: center;
+  margin-top: 2px;
+}
+
 .home-nav-row {
   display: flex;
   align-items: center;

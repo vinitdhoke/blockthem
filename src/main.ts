@@ -51,6 +51,28 @@ let aiTimer: number | null = null;
 let matchTimeoutTimer: number | null = null;
 let replyTimer: number | null = null;
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e as BeforeInstallPromptEvent;
+  state.canNativeInstall = true;
+  if (state.screen === 'home') render();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  state.canNativeInstall = false;
+  state.isInstalled = true;
+  showToast('Installed on home screen!');
+  if (state.screen === 'home') render();
+});
+
 const MATCH_SEARCH_TIMEOUT_MS = 3000;
 const FRIENDLY_REPLIES = [
   'Good luck! 🍀',
@@ -689,6 +711,26 @@ function bindEvents(): void {
     state.modal = 'personal';
     render();
   });
+  root.querySelector('#home-install')?.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          state.isInstalled = true;
+          showToast('Adding to home screen!');
+        }
+      } catch {
+        // fallback to guide
+      }
+      deferredInstallPrompt = null;
+      state.canNativeInstall = false;
+      render();
+      return;
+    }
+    state.modal = 'install';
+    render();
+  });
   root.querySelector('#home-leaderboard')?.addEventListener('click', () => {
     state.modal = 'leaderboard';
     fetchLiveLeaderboard();
@@ -761,6 +803,10 @@ function bindEvents(): void {
 
   // Modal Close
   root.querySelector('#modal-close')?.addEventListener('click', () => {
+    state.modal = 'none';
+    render();
+  });
+  root.querySelector('#modal-close-done')?.addEventListener('click', () => {
     state.modal = 'none';
     render();
   });
