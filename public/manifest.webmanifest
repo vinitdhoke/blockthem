@@ -1,7 +1,7 @@
 {
-  "id": "/?app=blockade",
-  "name": "Blockade",
-  "short_name": "Blockade",
+  "id": "/?app=blockthem",
+  "name": "Blockthem",
+  "short_name": "Blockthem",
   "description": "Warm wood & stone wall-blocking strategy game.",
   "start_url": "/",
   "scope": "/",

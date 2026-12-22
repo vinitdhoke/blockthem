@@ -18,7 +18,7 @@ export const ADSTERRA_CONFIG = {
 };
 
 const GRACE_PERIOD_MS = 5 * 60 * 1000; // 5 minutes
-const FIRST_PLAY_KEY = 'blockade_first_play_ts';
+const FIRST_PLAY_KEY = 'blockthem_first_play_ts';
 
 let memoryFirstPlayTs: number | null = null;
 

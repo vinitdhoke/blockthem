@@ -1,9 +1,9 @@
 {
-  "name": "blockade-backend",
+  "name": "blockthem-backend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Real-time authoritative WebSocket server for Blockade PWA",
+  "description": "Real-time authoritative WebSocket server for Blockthem PWA",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

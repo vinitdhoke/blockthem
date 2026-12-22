@@ -60,7 +60,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
-export class BlockadeHub extends DurableObject {
+export class BlockthemHub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.ctx = ctx;
@@ -847,7 +847,7 @@ export class BlockadeHub extends DurableObject {
       return Response.json(
         {
           ok: true,
-          service: 'blockade-cloudflare',
+          service: 'blockthem-cloudflare',
           rooms: this.rooms.size,
           queued: this.matchQueue.length,
           clients: this.clients.size,
@@ -1030,7 +1030,7 @@ export default {
       url.pathname === '/leaderboard' ||
       url.pathname.startsWith('/api/')
     ) {
-      const stub = env.BLOCKADE_HUB.getByName('global');
+      const stub = env.BLOCKTHEM_HUB.getByName('global');
       return stub.fetch(request);
     }
     return env.ASSETS.fetch(request);

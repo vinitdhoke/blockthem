@@ -31,7 +31,7 @@ const server = http.createServer((req, res) => {
     res.end(
       JSON.stringify({
         ok: true,
-        service: 'blockade-backend',
+        service: 'blockthem-backend',
         rooms: roomManager.rooms.size,
         queued: roomManager.matchQueue.length,
         clients: clients.size,
@@ -179,5 +179,5 @@ wss.on('close', () => {
 });
 
 server.listen(PORT, () => {
-  console.log(`[blockade-backend] Listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws)`);
+  console.log(`[blockthem-backend] Listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws)`);
 });

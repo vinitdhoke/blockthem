@@ -1,5 +1,5 @@
-const GAMES_FINISHED_KEY = 'blockade_games_finished_v1';
-const LAST_INVITE_PROMPT_GAME_KEY = 'blockade_last_invite_prompt_game_v1';
+const GAMES_FINISHED_KEY = 'blockthem_games_finished_v1';
+const LAST_INVITE_PROMPT_GAME_KEY = 'blockthem_last_invite_prompt_game_v1';
 
 const INITIAL_INVITE_AT_GAME = 5;
 const INVITE_COOLDOWN_GAMES = 10;

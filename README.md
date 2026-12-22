@@ -1,8 +1,8 @@
-# Blockade (`blockthem`)
+# Blockthem
 
-A minimal, warm wood & stone **Blockade** (9×9 *Quoridor*-style) strategy board game built as an installable Progressive Web App with real-time online multiplayer.
+A minimal, warm wood & stone **Blockthem** (9×9 *Quoridor*-style) strategy board game built as an installable Progressive Web App with real-time online multiplayer.
 
-**Live:** https://blockade-pwa.hort-rama-eb.workers.dev
+**Live:** https://blockthem.hort-rama-eb.workers.dev
 
 ## Features
 
@@ -24,7 +24,7 @@ src/
   main.ts       # App coordinator
   styles.css    # Warm wood & stone theme
 backend/        # Standalone Node.js WebSocket server (engine, rooms, leaderboard, config, server)
-worker/         # Cloudflare Worker + BlockadeHub Durable Object (SQLite leaderboard)
+worker/         # Cloudflare Worker + BlockthemHub Durable Object (SQLite leaderboard)
 public/         # PWA manifest, service worker, icons
 ```
 

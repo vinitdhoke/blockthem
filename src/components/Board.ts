@@ -194,5 +194,5 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
     </g>`);
   }
 
-  return `<svg class="board-svg" viewBox="0 0 ${BOARD_PX} ${BOARD_PX}" role="img" aria-label="Blockade board">${parts.join('')}</svg>`;
+  return `<svg class="board-svg" viewBox="0 0 ${BOARD_PX} ${BOARD_PX}" role="img" aria-label="Blockthem board">${parts.join('')}</svg>`;
 }

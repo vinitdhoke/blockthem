@@ -1,6 +1,6 @@
-# Blockade Multiplayer Backend
+# Blockthem Multiplayer Backend
 
-Authoritative real-time WebSocket server for the **Blockade** PWA.
+Authoritative real-time WebSocket server for the **Blockthem** PWA.
 
 ## Quick Start
 
@@ -33,7 +33,7 @@ Copy `.env.example` to `.env` (or pass env vars in your host):
 ## Files
 
 - `src/server.js` — HTTP health server, WebSocket room manager, matchmaking queue, heartbeat, authoritative move broadcasting.
-- `src/engine.js` — Pure 9×9 Blockade rules engine (pawn moves, jump/diagonal rules, wall collision checks, BFS path-blocking validator).
+- `src/engine.js` — Pure 9×9 Blockthem rules engine (pawn moves, jump/diagonal rules, wall collision checks, BFS path-blocking validator).
 
 ## WebSocket Protocol
 

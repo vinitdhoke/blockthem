@@ -223,11 +223,11 @@ function renderInstallModal(state: AppState): string {
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>📲 Install Blockade</h2>
+          <h2>📲 Install Blockthem</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
         <div class="empty-state" style="padding: 4px 0;">
-          Add Blockade to your home screen for instant, full-screen play!
+          Add Blockthem to your home screen for instant, full-screen play!
         </div>
         ${
           showNativeBtn

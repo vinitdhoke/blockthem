@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "blockade-pwa",
+  "name": "blockthem",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-22",
   "account_id": "1e6c544a29fc78eb258e776fc6df7670",
@@ -11,15 +11,15 @@
   "durable_objects": {
     "bindings": [
       {
-        "name": "BLOCKADE_HUB",
-        "class_name": "BlockadeHub"
+        "name": "BLOCKTHEM_HUB",
+        "class_name": "BlockthemHub"
       }
     ]
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["BlockadeHub"]
+      "new_sqlite_classes": ["BlockthemHub"]
     }
   ],
   "observability": {

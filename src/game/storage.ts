@@ -1,6 +1,6 @@
 import type { AIDifficulty, PlayerProfile } from './types';
 
-const UID_KEY = 'blockade_uid';
+const UID_KEY = 'blockthem_uid';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
 
 export interface UserSettings {

@@ -804,8 +804,8 @@ function bindEvents(): void {
   });
   root.querySelector('#home-invite')?.addEventListener('click', () => {
     void shareLink(
-      'Blockade',
-      'Challenge me to a quick match of Blockade!',
+      'Blockthem',
+      'Challenge me to a quick match of Blockthem!',
       window.location.origin,
     );
   });
@@ -830,8 +830,8 @@ function bindEvents(): void {
   root.querySelector('#lobby-share')?.addEventListener('click', () => {
     if (!state.room?.code) return;
     void shareLink(
-      'Join my Blockade room',
-      `Join my Blockade room (${state.room.code})!`,
+      'Join my Blockthem room',
+      `Join my Blockthem room (${state.room.code})!`,
       getRoomInviteUrl(state.room.code),
     );
   });
@@ -917,8 +917,8 @@ function bindEvents(): void {
   });
   root.querySelector('#invite-popup-btn')?.addEventListener('click', () => {
     void shareLink(
-      'Blockade',
-      'Challenge me to a quick match of Blockade!',
+      'Blockthem',
+      'Challenge me to a quick match of Blockthem!',
       window.location.origin,
     );
     state.modal = 'none';
