@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#C9B294"/>
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="#EFE6D8" stroke="#A68D6F" stroke-width="10"/>
+  <!-- subtle grid tiles -->
+  <rect x="68" y="68" width="166" height="166" rx="28" fill="#E4D9C5"/>
+  <rect x="278" y="68" width="166" height="166" rx="28" fill="#DFD3BD"/>
+  <rect x="68" y="278" width="166" height="166" rx="28" fill="#DFD3BD"/>
+  <rect x="278" y="278" width="166" height="166" rx="28" fill="#E4D9C5"/>
+  <!-- walnut walls -->
+  <rect x="68" y="242" width="248" height="28" rx="12" fill="#4A3425"/>
+  <rect x="242" y="68" width="28" height="166" rx="12" fill="#4A3425"/>
+  <!-- pawns -->
+  <circle cx="151" cy="151" r="50" fill="#C8553D" stroke="#FBF8F3" stroke-width="10"/>
+  <circle cx="361" cy="361" r="50" fill="#2A6F7B" stroke="#FBF8F3" stroke-width="10"/>
+</svg>
