@@ -1,23 +1,12 @@
-const CACHE_NAME = 'blockade-pwa-v3';
-const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icons/icon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-];
+const CACHE_NAME = 'blockade-pwa-v4';
+// Minimal install shell (< 4 KB total) so service worker installs instantaneously
+const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
-  // Activate immediately without blocking on slow/optional assets
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) =>
-        Promise.allSettled(
-          APP_SHELL.map((url) => cache.add(new Request(url, { cache: 'reload' }))),
-        ),
-      )
+      .then((cache) => Promise.allSettled(APP_SHELL.map((url) => cache.add(url))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -36,7 +25,6 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never intercept WebSocket, API, or external font calls
   if (
     url.pathname.startsWith('/ws') ||
     url.pathname.startsWith('/health') ||
@@ -47,21 +35,19 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: network first, fall back to cached shell
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+          caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
           return res;
         })
-        .catch(() => caches.match('/index.html')),
+        .catch(() => caches.match('/')),
     );
     return;
   }
 
-  // Static assets: cache first, then network + populate cache
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
