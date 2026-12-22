@@ -56,15 +56,16 @@ export async function reportMatchResultOnServer(
   playerId: string,
   opponentRating: number,
   won: boolean,
-): Promise<{ user: ServerUser; delta: number } | null> {
+  updateRating = true,
+): Promise<{ user: ServerUser; delta: number; leaderboard?: LeaderboardEntry[] } | null> {
   try {
     const res = await fetch('/api/match-result', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerId, opponentRating, won }),
+      body: JSON.stringify({ playerId, opponentRating, won, updateRating }),
     });
     if (!res.ok) return null;
-    return (await res.json()) as { user: ServerUser; delta: number };
+    return (await res.json()) as { user: ServerUser; delta: number; leaderboard?: LeaderboardEntry[] };
   } catch {
     return null;
   }

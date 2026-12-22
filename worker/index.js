@@ -183,11 +183,13 @@ export class BlockadeHub extends DurableObject {
     return this.formatUserRow(updated);
   }
 
-  applyMatchResultForUser(playerId, opponentRating, won) {
+  applyMatchResultForUser(playerId, opponentRating, won, updateRating = true) {
     const user = this.getOrCreateUser(playerId);
     if (!user) return null;
     const safeOpp = Number.isFinite(opponentRating) ? Math.max(100, Math.round(opponentRating)) : user.rating;
-    const { newRating, delta } = computeElo(user.rating, safeOpp, Boolean(won));
+    const { newRating, delta } = updateRating
+      ? computeElo(user.rating, safeOpp, Boolean(won))
+      : { newRating: user.rating, delta: 0 };
     const now = Date.now();
 
     this.ctx.storage.sql.exec(
@@ -206,7 +208,7 @@ export class BlockadeHub extends DurableObject {
       .toArray()[0];
     const formatted = this.formatUserRow(updated);
     this.broadcastLeaderboard();
-    return { user: formatted, delta };
+    return { user: formatted, delta, leaderboard: this.getSortedLeaderboard() };
   }
 
   getSortedLeaderboard() {
@@ -831,7 +833,12 @@ export class BlockadeHub extends DurableObject {
       if (!body.playerId) {
         return Response.json({ error: 'Missing playerId' }, { status: 400, headers: CORS_HEADERS });
       }
-      const result = this.applyMatchResultForUser(body.playerId, body.opponentRating, Boolean(body.won));
+      const result = this.applyMatchResultForUser(
+        body.playerId,
+        body.opponentRating,
+        Boolean(body.won),
+        body.updateRating !== false,
+      );
       return Response.json(result, { headers: CORS_HEADERS });
     }
 

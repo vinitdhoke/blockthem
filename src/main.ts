@@ -3,6 +3,7 @@ import { renderGameScreen } from './components/GameScreen';
 import { renderHomeScreen } from './components/HomeScreen';
 import { renderLobbyScreen } from './components/LobbyScreen';
 import { renderModal } from './components/Modals';
+import { renderAvatarBadge } from './components/Avatar';
 import { isBoardFlipped } from './components/Board';
 import { WallDragController } from './components/WallDrag';
 import { markGameplayStarted, mountAdsterraSlot } from './game/ads';
@@ -127,10 +128,21 @@ function clearReplyTimer(): void {
 }
 
 function recordRatingIfOnlineFinished(): void {
-  if (state.mode !== 'online' || state.game.winner === null || state.ratingRecordedForGame) return;
-  const mySeat = state.mySeat ?? 0;
-  let oppRating: number | null = null;
+  if (state.game.winner === null || state.ratingRecordedForGame) return;
+  const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
+  const won = state.game.winner === mySeat;
+  state.ratingRecordedForGame = true;
 
+  if (state.mode === 'bots') {
+    // Still record played game & win/loss on server leaderboard (keep Online Elo unchanged)
+    void reportMatchResultOnServer(state.profile.playerId, state.profile.rating, won, false).then((res) => {
+      if (res?.user) applyServerUser(res.user);
+      if (res?.leaderboard) state.leaderboard = res.leaderboard;
+    });
+    return;
+  }
+
+  let oppRating: number | null = null;
   if (state.matchedOpponent) {
     oppRating = state.matchedOpponent.rating;
   } else if (state.room && state.room.seats.length === 2) {
@@ -139,8 +151,6 @@ function recordRatingIfOnlineFinished(): void {
   }
 
   if (oppRating === null) return;
-  state.ratingRecordedForGame = true;
-  const won = state.game.winner === mySeat;
   const { newRating, delta } = computeEloUpdate(state.profile.rating, oppRating, won);
   state.profile.rating = newRating;
   state.lastRatingDelta = delta;
@@ -148,15 +158,17 @@ function recordRatingIfOnlineFinished(): void {
   online.setProfile(state.profile);
 
   if (state.matchedOpponent) {
-    void reportMatchResultOnServer(state.profile.playerId, oppRating, won).then((res) => {
+    void reportMatchResultOnServer(state.profile.playerId, oppRating, won, true).then((res) => {
       if (res?.user) {
         applyServerUser(res.user);
         state.lastRatingDelta = res.delta;
-        render();
       }
+      if (res?.leaderboard) state.leaderboard = res.leaderboard;
+      render();
     });
   } else {
     void hydrateUserFromServer();
+    void fetchLiveLeaderboard();
   }
 }
 
@@ -438,8 +450,9 @@ function handleServerMessage(msg: ServerMessage): void {
     case 'welcome':
       break;
     case 'profile_synced':
+      if (state.modal === 'profile') break; // don't clobber active edits
       applyServerUser(msg.user);
-      if (state.screen === 'home' || state.modal === 'profile') render();
+      if (state.screen === 'home') render();
       break;
     case 'leaderboard':
       state.leaderboard = msg.entries;
@@ -976,16 +989,26 @@ function bindEvents(): void {
   // Leaderboard Modal
   root.querySelector('#lb-refresh')?.addEventListener('click', fetchLiveLeaderboard);
 
-  // Profile Modal
+  // Profile Modal (update in place so typing name and picking avatar never clobber each other)
+  const profileNameInput = root.querySelector<HTMLInputElement>('#profile-name');
+  profileNameInput?.addEventListener('input', () => {
+    state.profile.name = profileNameInput.value.slice(0, 20);
+  });
   root.querySelectorAll<HTMLButtonElement>('[data-avatar]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.profile.avatar = btn.dataset.avatar || '●';
-      render();
+      const nextAvatar = btn.dataset.avatar || '🦊';
+      state.profile.avatar = nextAvatar;
+      root.querySelectorAll<HTMLButtonElement>('[data-avatar]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      const previewBadge = root.querySelector<HTMLElement>('.profile-preview .avatar-badge');
+      if (previewBadge) {
+        previewBadge.outerHTML = renderAvatarBadge(nextAvatar, 'lg');
+      }
     });
   });
   root.querySelector('#profile-save')?.addEventListener('click', async () => {
-    const nameInput = root.querySelector<HTMLInputElement>('#profile-name');
-    const name = (nameInput?.value || '').trim().slice(0, 20) || 'Player';
+    const name = (profileNameInput?.value || state.profile.name || '').trim().slice(0, 20) || 'Player';
     state.profile.name = name;
     saveProfile(state.profile);
     online.setProfile(state.profile);
@@ -1001,6 +1024,8 @@ function bindEvents(): void {
       applyServerUser(updated);
       showToast('Profile saved');
       render();
+    } else {
+      showToast('Could not save profile');
     }
   });
 
