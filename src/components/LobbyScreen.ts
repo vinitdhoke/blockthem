@@ -35,7 +35,10 @@ export function renderLobbyScreen(state: AppState): string {
 
         <div class="lobby-status">
           <div class="lobby-code">${room.code}</div>
-          <button class="btn btn-cream" id="lobby-copy">Copy Code</button>
+          <div style="display: flex; gap: 8px; justify-content: center;">
+            <button class="btn btn-cream" id="lobby-copy">Copy Code</button>
+            <button class="btn btn-teal" id="lobby-share">🔗 Share Link</button>
+          </div>
         </div>
 
         <div class="room-players">

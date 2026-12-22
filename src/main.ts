@@ -5,6 +5,7 @@ import { renderLobbyScreen } from './components/LobbyScreen';
 import { renderModal } from './components/Modals';
 import { isBoardFlipped } from './components/Board';
 import { WallDragController } from './components/WallDrag';
+import { markGameplayStarted, mountAdsterraSlot } from './game/ads';
 import { chooseAIMove } from './game/ai';
 import {
   fetchLeaderboardFromServer,
@@ -187,6 +188,7 @@ function launchSeamlessMatchedGame(): void {
   state.lastClockTick = Date.now();
   state.screen = 'game';
   state.modal = 'none';
+  markGameplayStarted();
   render();
 
   if (state.game.turn === oppSeat) {
@@ -287,6 +289,43 @@ function copyCode(code: string | null): void {
     () => showToast(`Copied: ${code}`),
     () => showToast(code),
   );
+}
+
+async function shareLink(title: string, text: string, url: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, text, url });
+      return;
+    } catch {
+      // User cancelled or share failed; fall back to copy
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('Link copied!');
+  } catch {
+    showToast(url);
+  }
+}
+
+function getRoomInviteUrl(code: string): string {
+  return `${window.location.origin}/?room=${encodeURIComponent(code)}`;
+}
+
+async function checkRoomDeepLink(): Promise<void> {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get('room') || '').trim().toUpperCase();
+    if (!code) return;
+    // Remove ?room= from address bar cleanly so refresh doesn't re-trigger join
+    const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+    await online.connect();
+    online.joinRoom(code);
+  } catch {
+    playErrorSound();
+    showToast('Could not join room');
+  }
 }
 
 // ---------- Live Clock & Reconnect Countdown ----------
@@ -396,6 +435,7 @@ function handleServerMessage(msg: ServerMessage): void {
       applyRoomSnapshot(msg.room, msg.yourSeat);
       state.screen = 'game';
       state.modal = 'none';
+      markGameplayStarted();
       render();
       break;
     case 'state_update':
@@ -493,6 +533,7 @@ function startBotGame(): void {
   state.lastClockTick = Date.now();
   state.screen = 'game';
   state.modal = 'none';
+  markGameplayStarted();
   render();
 }
 
@@ -671,6 +712,9 @@ function render(): void {
 
   const list = root.querySelector<HTMLDivElement>('#chat-list');
   if (list) list.scrollTop = list.scrollHeight;
+
+  const adSlot = root.querySelector<HTMLElement>('#end-game-ad-slot');
+  if (adSlot) mountAdsterraSlot(adSlot);
 }
 
 function bindEvents(): void {
@@ -718,6 +762,13 @@ function bindEvents(): void {
     state.modal = 'personal';
     render();
   });
+  root.querySelector('#home-invite')?.addEventListener('click', () => {
+    void shareLink(
+      'Blockade',
+      'Challenge me to a quick match of Blockade!',
+      window.location.origin,
+    );
+  });
   root.querySelector('#home-install')?.addEventListener('click', async () => {
     if (deferredInstallPrompt) {
       try {
@@ -753,6 +804,14 @@ function bindEvents(): void {
 
   // Lobby
   root.querySelector('#lobby-copy')?.addEventListener('click', () => copyCode(state.room?.code ?? null));
+  root.querySelector('#lobby-share')?.addEventListener('click', () => {
+    if (!state.room?.code) return;
+    void shareLink(
+      'Join my Blockade room',
+      `Join my Blockade room (${state.room.code})!`,
+      getRoomInviteUrl(state.room.code),
+    );
+  });
   root.querySelector('#lobby-cancel')?.addEventListener('click', () => {
     clearMatchTimer();
     if (state.queued) online.cancelQueue();
@@ -953,3 +1012,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 render();
 void hydrateUserFromServer();
+void checkRoomDeepLink();

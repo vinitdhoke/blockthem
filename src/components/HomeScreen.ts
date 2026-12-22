@@ -36,11 +36,14 @@ export function renderHomeScreen(state: AppState): string {
         <button class="btn btn-teal home-btn-lg" id="home-play-online">⚡ Play Online</button>
         <button class="btn btn-terracotta home-btn-lg" id="home-play-bots">🤖 Play with Bots</button>
         <button class="btn btn-cream home-btn-sm" id="home-personal-room">🏠 Personal Room</button>
-        ${
-          state.isInstalled
-            ? ''
-            : `<button class="nav-pill home-install-btn" id="home-install">📲 Install</button>`
-        }
+        <div class="home-sub-actions">
+          <button class="nav-pill" id="home-invite">🤝 Invite Friends</button>
+          ${
+            state.isInstalled
+              ? ''
+              : `<button class="nav-pill" id="home-install">📲 Install</button>`
+          }
+        </div>
       </div>
     </main>
   `;

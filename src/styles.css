@@ -410,9 +410,25 @@ body {
   border-radius: 999px;
 }
 
-.home-install-btn {
-  align-self: center;
+.home-sub-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-top: 2px;
+}
+
+.ad-slot {
+  width: 100%;
+  min-height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: #fff7e8;
+  border: 2px dashed #e3c89e;
+  overflow: hidden;
 }
 
 .home-nav-row {
