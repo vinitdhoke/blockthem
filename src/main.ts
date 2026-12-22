@@ -15,7 +15,9 @@ import {
 import { OnlineClient } from './game/network';
 import {
   isMuted,
+  playButtonPop,
   playErrorSound,
+  playLoseSound,
   playMoveSound,
   playWallSound,
   playWinSound,
@@ -107,7 +109,9 @@ function clearChat(): void {
 
 function playFeedback(prev: GameState | null, next: GameState): void {
   if (next.winner !== null && (!prev || prev.winner === null)) {
-    playWinSound();
+    const mySeat = state.mode === 'online' ? state.mySeat : 0;
+    if (mySeat !== null && next.winner === mySeat) playWinSound();
+    else playLoseSound();
     return;
   }
   if (next.lastAction?.type === 'wall') playWallSound();
@@ -445,6 +449,11 @@ function render(): void {
 }
 
 function bindEvents(): void {
+  // Subtle Candy-style bubble pop on every interactive button tap
+  root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)').forEach((btn) => {
+    btn.addEventListener('pointerdown', () => playButtonPop(), { passive: true });
+  });
+
   // Home
   root.querySelector('#home-play-online')?.addEventListener('click', async () => {
     try {

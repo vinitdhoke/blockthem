@@ -1,7 +1,8 @@
-import { AVATARS, MAX_CHAT_LEN, QUICK_CHATS } from '../game/constants';
+import { AVATAR_BG, AVATARS, MAX_CHAT_LEN, QUICK_CHATS } from '../game/constants';
 import { isMuted } from '../game/sound';
 import { capitalize, escapeHtml, type AppState } from '../game/store';
 import type { AIDifficulty } from '../game/types';
+import { renderAvatarBadge } from './Avatar';
 
 export function renderModal(state: AppState): string {
   switch (state.modal) {
@@ -27,7 +28,7 @@ function renderBotsModal(state: AppState): string {
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>Play with Bots</h2>
+          <h2>🤖 Play with Bots</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
         <span class="section-label">How many bots?</span>
@@ -48,7 +49,7 @@ function renderBotsModal(state: AppState): string {
             )
             .join('')}
         </div>
-        <button class="btn btn-terracotta home-btn-lg" id="bots-start">Start Game</button>
+        <button class="btn btn-green home-btn-lg" id="bots-start">Start Game! 🚀</button>
       </div>
     </div>
   `;
@@ -59,12 +60,12 @@ function renderPersonalRoomModal(state: AppState): string {
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>Personal Room</h2>
+          <h2>🏠 Personal Room</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
-        <button class="btn btn-primary home-btn-lg" id="personal-create">Create Room</button>
+        <button class="btn btn-terracotta home-btn-lg" id="personal-create">Create Room</button>
         <div class="divider"></div>
-        <span class="section-label">Join Room</span>
+        <span class="section-label">Join with Code</span>
         <div class="join-row">
           <input class="code-input" id="input-room-code" maxlength="6" placeholder="CODE" value="${escapeHtml(state.joinInput)}" />
           <button class="btn btn-teal" id="personal-join">Join</button>
@@ -79,21 +80,21 @@ function renderLeaderboardModal(state: AppState): string {
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>Leaderboard</h2>
+          <h2>🏆 Leaderboard</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
         ${
           state.leaderboardLoading
             ? `<div class="empty-state">Loading live standings…</div>`
             : state.leaderboard.length === 0
-              ? `<div class="empty-state">No online matches recorded yet.</div>`
+              ? `<div class="empty-state">No online matches yet — play one to claim #1!</div>`
               : `<div class="lb-list">
                   ${state.leaderboard
                     .map(
                       (e) => `<div class="lb-row">
                         <span class="lb-left">
                           <span class="lb-rank">#${e.rank}</span>
-                          <span>${escapeHtml(e.avatar)}</span>
+                          ${renderAvatarBadge(e.avatar, 'sm')}
                           <span>${escapeHtml(e.name)}</span>
                         </span>
                         <span class="lb-stats">${e.wins}W · ${e.losses}L</span>
@@ -102,7 +103,7 @@ function renderLeaderboardModal(state: AppState): string {
                     .join('')}
                 </div>`
         }
-        <button class="btn" id="lb-refresh">Refresh</button>
+        <button class="btn btn-cream" id="lb-refresh">🔄 Refresh</button>
       </div>
     </div>
   `;
@@ -113,19 +114,22 @@ function renderProfileModal(state: AppState): string {
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>Profile</h2>
+          <h2>✨ Profile</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
+        </div>
+        <div class="profile-preview">
+          ${renderAvatarBadge(state.profile.avatar, 'lg')}
         </div>
         <span class="section-label">Display Name</span>
         <input class="text-input" id="profile-name" maxlength="20" value="${escapeHtml(state.profile.name)}" placeholder="Your name" />
-        <span class="section-label">Avatar</span>
+        <span class="section-label">Pick Avatar</span>
         <div class="avatar-grid">
           ${AVATARS.map(
             (a) =>
-              `<button class="avatar-btn${state.profile.avatar === a ? ' active' : ''}" data-avatar="${a}">${a}</button>`,
+              `<button class="avatar-btn${state.profile.avatar === a ? ' active' : ''}" data-avatar="${a}" style="background:${AVATAR_BG[a] ?? '#FFE3CC'};">${a}</button>`,
           ).join('')}
         </div>
-        <button class="btn btn-primary" id="profile-save">Save</button>
+        <button class="btn btn-green home-btn-lg" id="profile-save">Save! ✨</button>
       </div>
     </div>
   `;
@@ -136,16 +140,16 @@ function renderSettingsModal(state: AppState): string {
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>Settings</h2>
+          <h2>⚙️ Settings</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
         <div class="setting-row">
-          <span>Sound Effects</span>
-          <button class="btn" id="set-sound">${isMuted() ? 'Off' : 'On'}</button>
+          <span>🔊 Sound & Pops</span>
+          <button class="btn ${isMuted() ? '' : 'btn-green'}" id="set-sound">${isMuted() ? 'Off' : 'On'}</button>
         </div>
         <div class="setting-row">
-          <span>Path Hint</span>
-          <button class="btn" id="set-hint">${state.showHint ? 'On' : 'Off'}</button>
+          <span>💡 Path Hint</span>
+          <button class="btn ${state.showHint ? 'btn-teal' : ''}" id="set-hint">${state.showHint ? 'On' : 'Off'}</button>
         </div>
         <span class="section-label">Default Bot Difficulty</span>
         <div class="diff-row">
@@ -167,17 +171,17 @@ function renderChatModal(state: AppState): string {
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>Chat</h2>
+          <h2>💬 Chat</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
         <div class="chat-messages" id="chat-list">
           ${
             state.chatMessages.length === 0
-              ? `<div class="empty-state" style="padding: 16px;">Chat clears when the game ends.</div>`
+              ? `<div class="empty-state" style="padding: 16px;">Chat vanishes when the game ends ✨</div>`
               : state.chatMessages
                   .map(
                     (m) => `<div class="chat-msg${m.seat === mySeat ? ' mine' : ''}">
-                      <span class="chat-msg-meta">${escapeHtml(m.avatar)} ${escapeHtml(m.name)}</span>
+                      <span class="chat-msg-meta">${renderAvatarBadge(m.avatar, 'sm')} ${escapeHtml(m.name)}</span>
                       <span>${escapeHtml(m.text)}</span>
                     </div>`,
                   )
@@ -192,7 +196,7 @@ function renderChatModal(state: AppState): string {
         </div>
         <div class="join-row">
           <input class="text-input" id="chat-input" maxlength="${MAX_CHAT_LEN}" value="${escapeHtml(state.chatDraft)}" placeholder="Message…" />
-          <button class="btn btn-primary" id="chat-send">Send</button>
+          <button class="btn btn-teal" id="chat-send">Send</button>
         </div>
         <div class="char-count" id="chat-count">${state.chatDraft.length}/${MAX_CHAT_LEN}</div>
       </div>

@@ -25,7 +25,7 @@ export function loadProfile(): PlayerProfile {
         ? crypto.randomUUID()
         : `p_${Math.random().toString(36).slice(2, 12)}`,
     name: `Player ${Math.floor(100 + Math.random() * 900)}`,
-    avatar: '●',
+    avatar: '🦊',
   };
   saveProfile(fresh);
   return fresh;
