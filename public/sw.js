@@ -1,9 +1,24 @@
-const CACHE_NAME = 'blockade-pwa-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE_NAME = 'blockade-pwa-v2';
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icons/icon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
+  // Activate immediately without blocking on slow/optional assets
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()),
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.allSettled(
+          APP_SHELL.map((url) => cache.add(new Request(url, { cache: 'reload' }))),
+        ),
+      )
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -21,8 +36,15 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never intercept WebSocket or backend health calls
-  if (url.pathname.startsWith('/ws') || url.pathname.startsWith('/health')) return;
+  // Never intercept WebSocket, API, or external font calls
+  if (
+    url.pathname.startsWith('/ws') ||
+    url.pathname.startsWith('/health') ||
+    url.pathname.startsWith('/leaderboard') ||
+    url.pathname.startsWith('/api/')
+  ) {
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   // Navigation requests: network first, fall back to cached shell
