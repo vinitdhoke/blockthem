@@ -28,8 +28,35 @@ function sanitizeName(name) {
 
 function sanitizeAvatar(avatar) {
   const clean = String(avatar || '').trim().slice(0, 8);
-  return clean || '●';
+  return clean || '🦊';
 }
+
+function sanitizeDifficulty(diff) {
+  return diff === 'easy' || diff === 'hard' ? diff : 'medium';
+}
+
+function getLevelLabel(rating) {
+  if (rating < 350) return 'Noob';
+  if (rating < 550) return 'Easy';
+  if (rating < 800) return 'Medium';
+  if (rating < 1100) return 'Hard';
+  if (rating < 1400) return 'Expert';
+  return 'Legendary';
+}
+
+function computeElo(playerRating, opponentRating, won, kFactor = 32) {
+  const expected = 1 / (1 + Math.pow(10, (opponentRating - playerRating) / 400));
+  const rawDelta = Math.round(kFactor * ((won ? 1 : 0) - expected));
+  const delta = won ? Math.max(8, rawDelta) : Math.min(-8, rawDelta);
+  const newRating = Math.max(100, playerRating + delta);
+  return { newRating, delta: newRating - playerRating };
+}
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
 
 export class BlockadeHub extends DurableObject {
   constructor(ctx, env) {
@@ -59,14 +86,134 @@ export class BlockadeHub extends DurableObject {
       } catch {
         // column already exists
       }
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS users (
+          player_id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          avatar TEXT NOT NULL,
+          rating INTEGER NOT NULL DEFAULT 600,
+          wins INTEGER NOT NULL DEFAULT 0,
+          losses INTEGER NOT NULL DEFAULT 0,
+          games INTEGER NOT NULL DEFAULT 0,
+          sound_muted INTEGER NOT NULL DEFAULT 0,
+          show_hint INTEGER NOT NULL DEFAULT 0,
+          difficulty TEXT NOT NULL DEFAULT 'medium',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        )
+      `);
     });
+  }
+
+  formatUserRow(row) {
+    const rating = row.rating ?? 600;
+    return {
+      playerId: row.player_id,
+      name: row.name,
+      avatar: row.avatar,
+      rating,
+      level: getLevelLabel(rating),
+      wins: row.wins ?? 0,
+      losses: row.losses ?? 0,
+      games: row.games ?? 0,
+      settings: {
+        muted: Boolean(row.sound_muted),
+        showHint: Boolean(row.show_hint),
+        difficulty: sanitizeDifficulty(row.difficulty),
+      },
+      updatedAt: row.updated_at,
+    };
+  }
+
+  getOrCreateUser(playerId, fallbackName, fallbackAvatar) {
+    const cleanId = String(playerId || '').trim().slice(0, 64);
+    if (!cleanId) return null;
+
+    const existing = this.ctx.storage.sql
+      .exec(`SELECT * FROM users WHERE player_id = ?`, cleanId)
+      .toArray()[0];
+    if (existing) return this.formatUserRow(existing);
+
+    const now = Date.now();
+    const defaultName = sanitizeName(fallbackName || `Player ${Math.floor(100 + Math.random() * 900)}`);
+    const defaultAvatar = sanitizeAvatar(fallbackAvatar || '🦊');
+    this.ctx.storage.sql.exec(
+      `INSERT INTO users (player_id, name, avatar, rating, wins, losses, games, sound_muted, show_hint, difficulty, created_at, updated_at)
+       VALUES (?, ?, ?, 600, 0, 0, 0, 0, 0, 'medium', ?, ?)`,
+      cleanId,
+      defaultName,
+      defaultAvatar,
+      now,
+      now,
+    );
+    const created = this.ctx.storage.sql
+      .exec(`SELECT * FROM users WHERE player_id = ?`, cleanId)
+      .toArray()[0];
+    return this.formatUserRow(created);
+  }
+
+  updateUser(playerId, patch = {}) {
+    const user = this.getOrCreateUser(playerId, patch.name, patch.avatar);
+    if (!user) return null;
+
+    const name = patch.name !== undefined ? sanitizeName(patch.name) : user.name;
+    const avatar = patch.avatar !== undefined ? sanitizeAvatar(patch.avatar) : user.avatar;
+    const muted = patch.muted !== undefined ? (patch.muted ? 1 : 0) : (user.settings.muted ? 1 : 0);
+    const showHint = patch.showHint !== undefined ? (patch.showHint ? 1 : 0) : (user.settings.showHint ? 1 : 0);
+    const difficulty =
+      patch.difficulty !== undefined ? sanitizeDifficulty(patch.difficulty) : user.settings.difficulty;
+    const now = Date.now();
+
+    this.ctx.storage.sql.exec(
+      `UPDATE users
+       SET name = ?, avatar = ?, sound_muted = ?, show_hint = ?, difficulty = ?, updated_at = ?
+       WHERE player_id = ?`,
+      name,
+      avatar,
+      muted,
+      showHint,
+      difficulty,
+      now,
+      user.playerId,
+    );
+
+    const updated = this.ctx.storage.sql
+      .exec(`SELECT * FROM users WHERE player_id = ?`, user.playerId)
+      .toArray()[0];
+    return this.formatUserRow(updated);
+  }
+
+  applyMatchResultForUser(playerId, opponentRating, won) {
+    const user = this.getOrCreateUser(playerId);
+    if (!user) return null;
+    const safeOpp = Number.isFinite(opponentRating) ? Math.max(100, Math.round(opponentRating)) : user.rating;
+    const { newRating, delta } = computeElo(user.rating, safeOpp, Boolean(won));
+    const now = Date.now();
+
+    this.ctx.storage.sql.exec(
+      `UPDATE users
+       SET rating = ?, wins = wins + ?, losses = losses + ?, games = games + 1, updated_at = ?
+       WHERE player_id = ?`,
+      newRating,
+      won ? 1 : 0,
+      won ? 0 : 1,
+      now,
+      user.playerId,
+    );
+
+    const updated = this.ctx.storage.sql
+      .exec(`SELECT * FROM users WHERE player_id = ?`, user.playerId)
+      .toArray()[0];
+    const formatted = this.formatUserRow(updated);
+    this.broadcastLeaderboard();
+    return { user: formatted, delta };
   }
 
   getSortedLeaderboard() {
     const rows = this.ctx.storage.sql
       .exec(
         `SELECT player_id, name, avatar, rating, wins, losses, games, updated_at
-         FROM leaderboard
+         FROM users
          WHERE games > 0
          ORDER BY rating DESC, wins DESC, losses ASC, updated_at DESC
          LIMIT 50`,
@@ -79,6 +226,7 @@ export class BlockadeHub extends DurableObject {
       name: r.name,
       avatar: r.avatar,
       rating: r.rating ?? 600,
+      level: getLevelLabel(r.rating ?? 600),
       wins: r.wins,
       losses: r.losses,
       games: r.games,
@@ -89,32 +237,18 @@ export class BlockadeHub extends DurableObject {
     if (!room.state || room.state.winner === null || room.recordedResult) return;
     room.recordedResult = true;
     const winnerSeat = room.state.winner;
-    const now = Date.now();
+    const winnerRating = room.seats[winnerSeat]?.rating ?? 600;
 
     room.seats.forEach((seat, idx) => {
       if (!seat) return;
-      const winInc = idx === winnerSeat ? 1 : 0;
-      const lossInc = idx === winnerSeat ? 0 : 1;
-      const ratingVal = Number.isFinite(seat.rating) ? Math.round(seat.rating) : 600;
-      this.ctx.storage.sql.exec(
-        `INSERT INTO leaderboard (player_id, name, avatar, rating, wins, losses, games, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-         ON CONFLICT(player_id) DO UPDATE SET
-           name = excluded.name,
-           avatar = excluded.avatar,
-           rating = excluded.rating,
-           wins = leaderboard.wins + excluded.wins,
-           losses = leaderboard.losses + excluded.losses,
-           games = leaderboard.games + 1,
-           updated_at = excluded.updated_at`,
-        seat.playerId,
-        seat.name,
-        seat.avatar,
-        ratingVal,
-        winInc,
-        lossInc,
-        now,
-      );
+      const won = idx === winnerSeat;
+      const oppRating = won
+        ? (room.seats.find((_, j) => j !== idx)?.rating ?? 600)
+        : winnerRating;
+      const result = this.applyMatchResultForUser(seat.playerId, oppRating, won);
+      if (result) {
+        seat.rating = result.user.rating;
+      }
     });
 
     // Destroy ephemeral chat once game finishes
@@ -640,6 +774,10 @@ export class BlockadeHub extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
 
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
     if (url.pathname === '/health') {
       return Response.json(
         {
@@ -649,15 +787,52 @@ export class BlockadeHub extends DurableObject {
           queued: this.matchQueue.length,
           clients: this.clients.size,
         },
-        { headers: { 'Access-Control-Allow-Origin': '*' } },
+        { headers: CORS_HEADERS },
       );
     }
 
     if (url.pathname === '/leaderboard') {
       return Response.json(
         { entries: this.getSortedLeaderboard() },
-        { headers: { 'Access-Control-Allow-Origin': '*' } },
+        { headers: CORS_HEADERS },
       );
+    }
+
+    if (url.pathname === '/api/user' && request.method === 'GET') {
+      const id = url.searchParams.get('id');
+      if (!id) {
+        return Response.json({ error: 'Missing id' }, { status: 400, headers: CORS_HEADERS });
+      }
+      const user = this.getOrCreateUser(id);
+      return Response.json({ user }, { headers: CORS_HEADERS });
+    }
+
+    if (url.pathname === '/api/user' && request.method === 'POST') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {
+        return Response.json({ error: 'Invalid JSON' }, { status: 400, headers: CORS_HEADERS });
+      }
+      if (!body.playerId) {
+        return Response.json({ error: 'Missing playerId' }, { status: 400, headers: CORS_HEADERS });
+      }
+      const user = this.updateUser(body.playerId, body);
+      return Response.json({ user }, { headers: CORS_HEADERS });
+    }
+
+    if (url.pathname === '/api/match-result' && request.method === 'POST') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {
+        return Response.json({ error: 'Invalid JSON' }, { status: 400, headers: CORS_HEADERS });
+      }
+      if (!body.playerId) {
+        return Response.json({ error: 'Missing playerId' }, { status: 400, headers: CORS_HEADERS });
+      }
+      const result = this.applyMatchResultForUser(body.playerId, body.opponentRating, Boolean(body.won));
+      return Response.json(result, { headers: CORS_HEADERS });
     }
 
     if (url.pathname === '/ws') {
@@ -701,10 +876,15 @@ export class BlockadeHub extends DurableObject {
             if (typeof msg.playerId === 'string' && msg.playerId.trim()) {
               client.playerId = msg.playerId.trim().slice(0, 64);
             }
-            client.name = sanitizeName(msg.name);
-            client.avatar = sanitizeAvatar(msg.avatar);
-            if (typeof msg.rating === 'number' && Number.isFinite(msg.rating)) {
-              client.rating = Math.max(100, Math.round(msg.rating));
+            const user = this.updateUser(client.playerId, {
+              name: msg.name,
+              avatar: msg.avatar,
+            });
+            if (user) {
+              client.name = user.name;
+              client.avatar = user.avatar;
+              client.rating = user.rating;
+              this.send(client, { type: 'profile_synced', user });
             }
             const existing = this.findRoomByPlayerId(client.playerId);
             if (existing && existing.room.status === 'playing' && !existing.room.seats[existing.seatIdx].connected) {
@@ -771,7 +951,12 @@ export class BlockadeHub extends DurableObject {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === '/ws' || url.pathname === '/health' || url.pathname === '/leaderboard') {
+    if (
+      url.pathname === '/ws' ||
+      url.pathname === '/health' ||
+      url.pathname === '/leaderboard' ||
+      url.pathname.startsWith('/api/')
+    ) {
       const stub = env.BLOCKADE_HUB.getByName('global');
       return stub.fetch(request);
     }

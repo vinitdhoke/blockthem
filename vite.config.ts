@@ -15,6 +15,9 @@ export default defineConfig({
       '/leaderboard': {
         target: 'http://localhost:8787',
       },
+      '/api': {
+        target: 'http://localhost:8787',
+      },
     },
   },
   build: {

@@ -5,6 +5,13 @@ import { renderLobbyScreen } from './components/LobbyScreen';
 import { renderModal } from './components/Modals';
 import { WallDragController } from './components/WallDrag';
 import { chooseAIMove } from './game/ai';
+import {
+  fetchLeaderboardFromServer,
+  fetchUserFromServer,
+  reportMatchResultOnServer,
+  updateUserOnServer,
+  type ServerUser,
+} from './game/api';
 import { MAX_CHAT_LEN, TURN_CLOCK_MS } from './game/constants';
 import {
   applyAction,
@@ -25,13 +32,12 @@ import {
   playWinSound,
   setMuted,
 } from './game/sound';
-import { saveProfile, saveSettings } from './game/storage';
+import { saveProfile } from './game/storage';
 import { createAppState, formatClock } from './game/store';
 import type {
   AIDifficulty,
   GameAction,
   GameState,
-  LeaderboardEntry,
   RoomSnapshot,
   ServerMessage,
 } from './game/types';
@@ -113,6 +119,18 @@ function recordRatingIfOnlineFinished(): void {
   state.lastRatingDelta = delta;
   saveProfile(state.profile);
   online.setProfile(state.profile);
+
+  if (state.matchedOpponent) {
+    void reportMatchResultOnServer(state.profile.playerId, oppRating, won).then((res) => {
+      if (res?.user) {
+        applyServerUser(res.user);
+        state.lastRatingDelta = res.delta;
+        render();
+      }
+    });
+  } else {
+    void hydrateUserFromServer();
+  }
 }
 
 function launchSeamlessMatchedGame(): void {
@@ -174,8 +192,29 @@ function renderToast(): void {
   el.classList.toggle('visible', state.toastVisible);
 }
 
+function applyServerUser(user: ServerUser): void {
+  state.profile.playerId = user.playerId;
+  state.profile.name = user.name;
+  state.profile.avatar = user.avatar;
+  state.profile.rating = user.rating;
+  state.showHint = user.settings.showHint;
+  state.difficulty = user.settings.difficulty;
+  setMuted(user.settings.muted);
+  saveProfile(state.profile);
+  online.setProfile(state.profile);
+}
+
+async function hydrateUserFromServer(): Promise<void> {
+  const user = await fetchUserFromServer(state.profile.playerId);
+  if (user) {
+    applyServerUser(user);
+    render();
+  }
+}
+
 function persistSettings(): void {
-  saveSettings({
+  void updateUserOnServer({
+    playerId: state.profile.playerId,
     muted: isMuted(),
     showHint: state.showHint,
     difficulty: state.difficulty,
@@ -302,6 +341,10 @@ function handleServerMessage(msg: ServerMessage): void {
   switch (msg.type) {
     case 'welcome':
       break;
+    case 'profile_synced':
+      applyServerUser(msg.user);
+      if (state.screen === 'home' || state.modal === 'profile') render();
+      break;
     case 'leaderboard':
       state.leaderboard = msg.entries;
       state.leaderboardLoading = false;
@@ -388,14 +431,10 @@ async function fetchLiveLeaderboard(): Promise<void> {
   state.leaderboardLoading = true;
   render();
   try {
-    const res = await fetch('/leaderboard');
-    if (res.ok) {
-      const data = (await res.json()) as { entries: LeaderboardEntry[] };
-      state.leaderboard = Array.isArray(data.entries) ? data.entries : [];
-      state.leaderboardLoading = false;
-      render();
-      return;
-    }
+    state.leaderboard = await fetchLeaderboardFromServer();
+    state.leaderboardLoading = false;
+    render();
+    return;
   } catch {
     // fallback to WebSocket
   }
@@ -789,14 +828,25 @@ function bindEvents(): void {
       render();
     });
   });
-  root.querySelector('#profile-save')?.addEventListener('click', () => {
+  root.querySelector('#profile-save')?.addEventListener('click', async () => {
     const nameInput = root.querySelector<HTMLInputElement>('#profile-name');
-    state.profile.name = (nameInput?.value || '').trim().slice(0, 20) || 'Player';
+    const name = (nameInput?.value || '').trim().slice(0, 20) || 'Player';
+    state.profile.name = name;
     saveProfile(state.profile);
     online.setProfile(state.profile);
     state.modal = 'none';
-    showToast('Profile saved');
+    showToast('Saving profile…');
     render();
+    const updated = await updateUserOnServer({
+      playerId: state.profile.playerId,
+      name,
+      avatar: state.profile.avatar,
+    });
+    if (updated) {
+      applyServerUser(updated);
+      showToast('Profile saved');
+      render();
+    }
   });
 
   // Settings Modal
@@ -841,3 +891,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 render();
+void hydrateUserFromServer();

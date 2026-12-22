@@ -93,6 +93,7 @@ export interface ChatMessage {
 
 export type ServerMessage =
   | { type: 'welcome'; clientId: string }
+  | { type: 'profile_synced'; user: { playerId: string; name: string; avatar: string; rating: number; level: string; wins: number; losses: number; games: number; settings: { muted: boolean; showHint: boolean; difficulty: AIDifficulty } } }
   | { type: 'leaderboard'; entries: LeaderboardEntry[] }
   | { type: 'room_update'; yourSeat: number; room: RoomSnapshot }
   | { type: 'game_started'; yourSeat: number; room: RoomSnapshot }
