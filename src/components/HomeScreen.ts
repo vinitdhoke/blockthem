@@ -46,5 +46,6 @@ export function renderHomeScreen(state: AppState): string {
         </div>
       </div>
     </main>
+    <footer class="home-version" aria-label="App version">v${__APP_VERSION__} · ${__GIT_SHA__}</footer>
   `;
 }

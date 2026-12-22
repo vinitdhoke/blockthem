@@ -1,6 +1,23 @@
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+  version: string;
+};
+
+let gitSha = 'dev';
+try {
+  gitSha = execSync('git rev-parse --short HEAD').toString().trim();
+} catch {
+  // fallback if git is unavailable
+}
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __GIT_SHA__: JSON.stringify(gitSha),
+  },
   server: {
     port: 5173,
     host: true,

@@ -419,6 +419,20 @@ body {
   margin-top: 2px;
 }
 
+.home-version {
+  position: fixed;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  opacity: 0.7;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  z-index: 5;
+}
+
 .ad-fullscreen-overlay {
   position: fixed;
   inset: 0;
