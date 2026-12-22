@@ -50,6 +50,7 @@ let toastTimer: number | null = null;
 let aiTimer: number | null = null;
 let matchTimeoutTimer: number | null = null;
 let replyTimer: number | null = null;
+let lastRenderedModal = state.modal;
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -651,6 +652,9 @@ function scheduleAIMove(): void {
 // ---------- Render & Event Binding ----------
 
 function render(): void {
+  const modalJustOpened = state.modal !== 'none' && state.modal !== lastRenderedModal;
+  lastRenderedModal = state.modal;
+
   const screenHtml =
     state.screen === 'home'
       ? renderHomeScreen(state)
@@ -659,6 +663,9 @@ function render(): void {
         : renderGameScreen(state, isMyTurn());
 
   root.innerHTML = screenHtml + renderModal(state);
+  if (modalJustOpened) {
+    root.querySelector('.overlay')?.classList.add('modal-animate');
+  }
   bindEvents();
   renderToast();
 
@@ -819,18 +826,22 @@ function bindEvents(): void {
     });
   });
 
-  // Bots Modal
+  // Bots Modal (toggle active state in place so modal never re-renders or re-animates)
   root.querySelectorAll<HTMLButtonElement>('[data-bot-count]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.botCount = Number(btn.dataset.botCount);
-      render();
+      root.querySelectorAll<HTMLButtonElement>('[data-bot-count]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
     });
   });
   root.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.difficulty = btn.dataset.diff as AIDifficulty;
+      root.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
       persistSettings();
-      render();
     });
   });
   root.querySelector('#bots-start')?.addEventListener('click', startBotGame);
