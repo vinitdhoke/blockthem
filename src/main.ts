@@ -386,9 +386,11 @@ function handleServerMessage(msg: ServerMessage): void {
       render();
       break;
     case 'queue_cancelled':
-      state.queued = false;
-      state.screen = 'home';
-      render();
+      if (state.screen === 'lobby' && state.queued && !state.matchedOpponent) {
+        state.queued = false;
+        state.screen = 'home';
+        render();
+      }
       break;
     case 'player_disconnected':
       applyRoomSnapshot(msg.room);
@@ -702,6 +704,7 @@ function bindEvents(): void {
   // Lobby
   root.querySelector('#lobby-copy')?.addEventListener('click', () => copyCode(state.room?.code ?? null));
   root.querySelector('#lobby-cancel')?.addEventListener('click', () => {
+    clearMatchTimer();
     if (state.queued) online.cancelQueue();
     leaveToHome();
   });
