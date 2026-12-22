@@ -295,12 +295,13 @@ function renderResignModal(): string {
 }
 
 function renderAdInterstitialModal(): string {
+  const wait = ADSTERRA_CONFIG.countdownSeconds;
   return `
     <div class="ad-fullscreen-overlay" role="dialog" aria-label="Sponsored advertisement">
       <div class="ad-fullscreen-header">
         <span class="ad-sponsored-pill">Sponsored</span>
-        <button class="btn btn-cream ad-close-btn" id="ad-continue-btn" disabled>
-          Continue in ${ADSTERRA_CONFIG.countdownSeconds}s
+        <button class="btn btn-cream ad-close-btn" id="ad-continue-btn" ${wait > 0 ? 'disabled' : ''}>
+          ${wait > 0 ? `Close in ${wait}s` : 'Close ✕'}
         </button>
       </div>
       <div class="ad-fullscreen-body" id="adsterra-interstitial-mount"></div>

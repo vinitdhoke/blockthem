@@ -1,19 +1,18 @@
 /**
  * Adsterra Native Banner — Full-Screen Post-Game Interstitial
  *
- * Rules:
- * - First 5 minutes of gameplay: NO ads shown.
- * - After 5 minutes: shown in a full-screen interstitial overlay after every game ends,
- *   with a clean 5-second countdown to Continue / Close.
+ * Testing mode:
+ * - GRACE_PERIOD_MS = 0 (shows after every game ends immediately)
+ * - Set GRACE_PERIOD_MS = 5 * 60 * 1000 when ready to restore the 5-minute ad-free window.
  */
 export const ADSTERRA_CONFIG = {
   enabled: true,
   scriptUrl: 'https://bauval.org/21/538d463563e563e0b7a8a90d057afc22',
   containerId: 'container-538d463563e563e0b7a8a90d057afc22',
-  countdownSeconds: 5,
+  countdownSeconds: 0, // immediate close button for easy testing
 };
 
-const GRACE_PERIOD_MS = 5 * 60 * 1000; // 5 minutes ad-free
+const GRACE_PERIOD_MS = 0; // Set to 5 * 60 * 1000 to re-enable 5-minute grace period
 const FIRST_PLAY_KEY = 'blockthem_first_play_ts';
 
 let memoryFirstPlayTs: number | null = null;
@@ -35,7 +34,6 @@ function getFirstPlayTs(): number | null {
   return null;
 }
 
-/** Call when the user starts their first match to begin the 5-minute ad-free window. */
 export function markGameplayStarted(): void {
   if (getFirstPlayTs() !== null) return;
   const now = Date.now();
@@ -48,6 +46,7 @@ export function markGameplayStarted(): void {
 }
 
 export function getAdGraceRemainingMs(): number {
+  if (GRACE_PERIOD_MS <= 0) return 0;
   const start = getFirstPlayTs();
   if (start === null) return GRACE_PERIOD_MS;
   return Math.max(0, GRACE_PERIOD_MS - (Date.now() - start));

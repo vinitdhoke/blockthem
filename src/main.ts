@@ -309,9 +309,17 @@ function showAdThen(nextStep: () => void): void {
 
   let remaining = ADSTERRA_CONFIG.countdownSeconds;
   const btn = root.querySelector<HTMLButtonElement>('#ad-continue-btn');
+  if (remaining <= 0) {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Close ✕';
+    }
+    return;
+  }
+
   if (btn) {
     btn.disabled = true;
-    btn.textContent = `Continue in ${remaining}s`;
+    btn.textContent = `Close in ${remaining}s`;
   }
 
   adCountdownTimer = window.setInterval(() => {
@@ -321,12 +329,12 @@ function showAdThen(nextStep: () => void): void {
       clearAdCountdown();
       if (activeBtn) {
         activeBtn.disabled = false;
-        activeBtn.textContent = 'Continue ✕';
+        activeBtn.textContent = 'Close ✕';
       }
       return;
     }
     if (activeBtn) {
-      activeBtn.textContent = `Continue in ${remaining}s`;
+      activeBtn.textContent = `Close in ${remaining}s`;
     }
   }, 1000);
 }
