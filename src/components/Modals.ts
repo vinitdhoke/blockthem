@@ -1,4 +1,5 @@
 import { AVATAR_BG, AVATARS, MAX_CHAT_LEN, QUICK_CHATS } from '../game/constants';
+import { getLevelForRating } from '../game/rating';
 import { isMuted } from '../game/sound';
 import { capitalize, escapeHtml, type AppState } from '../game/store';
 import type { AIDifficulty } from '../game/types';
@@ -97,7 +98,7 @@ function renderLeaderboardModal(state: AppState): string {
                           ${renderAvatarBadge(e.avatar, 'sm')}
                           <span>${escapeHtml(e.name)}</span>
                         </span>
-                        <span class="lb-stats">${e.wins}W · ${e.losses}L</span>
+                        <span class="lb-stats">${typeof e.rating === 'number' ? `${e.rating} · ` : ''}${e.wins}W · ${e.losses}L</span>
                       </div>`,
                     )
                     .join('')}
@@ -117,8 +118,11 @@ function renderProfileModal(state: AppState): string {
           <h2>✨ Profile</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
-        <div class="profile-preview">
+        <div class="profile-preview" style="flex-direction: column; align-items: center; gap: 8px;">
           ${renderAvatarBadge(state.profile.avatar, 'lg')}
+          <div class="home-level-chip" style="border-color: ${getLevelForRating(state.profile.rating).color}; color: ${getLevelForRating(state.profile.rating).color};">
+            ${getLevelForRating(state.profile.rating).label} · ${state.profile.rating}
+          </div>
         </div>
         <span class="section-label">Display Name</span>
         <input class="text-input" id="profile-name" maxlength="20" value="${escapeHtml(state.profile.name)}" placeholder="Your name" />

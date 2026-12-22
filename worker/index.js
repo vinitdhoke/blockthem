@@ -47,22 +47,28 @@ export class BlockadeHub extends DurableObject {
           player_id TEXT PRIMARY KEY,
           name TEXT NOT NULL,
           avatar TEXT NOT NULL,
+          rating INTEGER NOT NULL DEFAULT 600,
           wins INTEGER NOT NULL DEFAULT 0,
           losses INTEGER NOT NULL DEFAULT 0,
           games INTEGER NOT NULL DEFAULT 0,
           updated_at INTEGER NOT NULL
         )
       `);
+      try {
+        this.ctx.storage.sql.exec(`ALTER TABLE leaderboard ADD COLUMN rating INTEGER NOT NULL DEFAULT 600`);
+      } catch {
+        // column already exists
+      }
     });
   }
 
   getSortedLeaderboard() {
     const rows = this.ctx.storage.sql
       .exec(
-        `SELECT player_id, name, avatar, wins, losses, games, updated_at
+        `SELECT player_id, name, avatar, rating, wins, losses, games, updated_at
          FROM leaderboard
          WHERE games > 0
-         ORDER BY wins DESC, losses ASC, updated_at DESC
+         ORDER BY rating DESC, wins DESC, losses ASC, updated_at DESC
          LIMIT 50`,
       )
       .toArray();
@@ -72,6 +78,7 @@ export class BlockadeHub extends DurableObject {
       playerId: r.player_id,
       name: r.name,
       avatar: r.avatar,
+      rating: r.rating ?? 600,
       wins: r.wins,
       losses: r.losses,
       games: r.games,
@@ -88,12 +95,14 @@ export class BlockadeHub extends DurableObject {
       if (!seat) return;
       const winInc = idx === winnerSeat ? 1 : 0;
       const lossInc = idx === winnerSeat ? 0 : 1;
+      const ratingVal = Number.isFinite(seat.rating) ? Math.round(seat.rating) : 600;
       this.ctx.storage.sql.exec(
-        `INSERT INTO leaderboard (player_id, name, avatar, wins, losses, games, updated_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?)
+        `INSERT INTO leaderboard (player_id, name, avatar, rating, wins, losses, games, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?)
          ON CONFLICT(player_id) DO UPDATE SET
            name = excluded.name,
            avatar = excluded.avatar,
+           rating = excluded.rating,
            wins = leaderboard.wins + excluded.wins,
            losses = leaderboard.losses + excluded.losses,
            games = leaderboard.games + 1,
@@ -101,6 +110,7 @@ export class BlockadeHub extends DurableObject {
         seat.playerId,
         seat.name,
         seat.avatar,
+        ratingVal,
         winInc,
         lossInc,
         now,
@@ -144,6 +154,7 @@ export class BlockadeHub extends DurableObject {
         playerId: s.playerId,
         name: s.name,
         avatar: s.avatar,
+        rating: s.rating ?? 600,
         connected: s.connected,
         reconnectDeadline: s.reconnectDeadline,
       })),
@@ -269,6 +280,7 @@ export class BlockadeHub extends DurableObject {
           playerId: client.playerId,
           name: client.name,
           avatar: client.avatar,
+          rating: client.rating ?? 600,
           clientId: client.id,
           connected: true,
           reconnectDeadline: null,
@@ -419,6 +431,7 @@ export class BlockadeHub extends DurableObject {
             playerId: p0.playerId,
             name: p0.name,
             avatar: p0.avatar,
+            rating: p0.rating ?? 600,
             clientId: p0.id,
             connected: true,
             reconnectDeadline: null,
@@ -427,6 +440,7 @@ export class BlockadeHub extends DurableObject {
             playerId: p1.playerId,
             name: p1.name,
             avatar: p1.avatar,
+            rating: p1.rating ?? 600,
             clientId: p1.id,
             connected: true,
             reconnectDeadline: null,
@@ -660,7 +674,8 @@ export class BlockadeHub extends DurableObject {
         ws: serverWs,
         playerId: id,
         name: 'Player',
-        avatar: '●',
+        avatar: '🦊',
+        rating: 600,
         roomCode: null,
         seat: null,
       };
@@ -688,6 +703,9 @@ export class BlockadeHub extends DurableObject {
             }
             client.name = sanitizeName(msg.name);
             client.avatar = sanitizeAvatar(msg.avatar);
+            if (typeof msg.rating === 'number' && Number.isFinite(msg.rating)) {
+              client.rating = Math.max(100, Math.round(msg.rating));
+            }
             const existing = this.findRoomByPlayerId(client.playerId);
             if (existing && existing.room.status === 'playing' && !existing.room.seats[existing.seatIdx].connected) {
               this.attachClientToSeat(existing.room, existing.seatIdx, client);

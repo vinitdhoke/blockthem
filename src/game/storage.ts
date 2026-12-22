@@ -1,3 +1,4 @@
+import { INITIAL_RATING } from './rating';
 import type { AIDifficulty, PlayerProfile } from './types';
 
 const STORAGE_PROFILE_KEY = 'blockade_profile_v1';
@@ -13,8 +14,15 @@ export function loadProfile(): PlayerProfile {
   try {
     const raw = localStorage.getItem(STORAGE_PROFILE_KEY);
     if (raw) {
-      const p = JSON.parse(raw) as PlayerProfile;
-      if (p.playerId && p.name) return p;
+      const p = JSON.parse(raw) as Partial<PlayerProfile>;
+      if (p.playerId && p.name) {
+        return {
+          playerId: p.playerId,
+          name: p.name,
+          avatar: p.avatar || '🦊',
+          rating: typeof p.rating === 'number' && Number.isFinite(p.rating) ? p.rating : INITIAL_RATING,
+        };
+      }
     }
   } catch {
     // ignore storage errors
@@ -26,6 +34,7 @@ export function loadProfile(): PlayerProfile {
         : `p_${Math.random().toString(36).slice(2, 12)}`,
     name: `Player ${Math.floor(100 + Math.random() * 900)}`,
     avatar: '🦊',
+    rating: INITIAL_RATING,
   };
   saveProfile(fresh);
   return fresh;

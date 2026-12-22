@@ -24,6 +24,14 @@ export type Modal =
   | 'profile'
   | 'chat';
 
+export interface MatchedOpponent {
+  name: string;
+  avatar: string;
+  rating: number;
+  difficulty: AIDifficulty;
+  seat: number;
+}
+
 export interface AppState {
   screen: Screen;
   modal: Modal;
@@ -42,6 +50,9 @@ export interface AppState {
   queued: boolean;
   joinInput: string;
   rematchRequested: boolean;
+  matchedOpponent: MatchedOpponent | null; // Seamless 3s matchmaking opponent (no bot label)
+  lastRatingDelta: number | null;
+  ratingRecordedForGame: boolean;
   leaderboard: LeaderboardEntry[];
   leaderboardLoading: boolean;
   chatMessages: ChatMessage[];
@@ -73,6 +84,9 @@ export function createAppState(): AppState {
     queued: false,
     joinInput: '',
     rematchRequested: false,
+    matchedOpponent: null,
+    lastRatingDelta: null,
+    ratingRecordedForGame: false,
     leaderboard: [],
     leaderboardLoading: false,
     chatMessages: [],

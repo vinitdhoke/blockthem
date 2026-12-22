@@ -46,6 +46,7 @@ export interface PlayerProfile {
   playerId: string;
   name: string;
   avatar: string;
+  rating: number;
 }
 
 export interface LeaderboardEntry {
@@ -53,6 +54,7 @@ export interface LeaderboardEntry {
   playerId: string;
   name: string;
   avatar: string;
+  rating?: number;
   wins: number;
   losses: number;
   games: number;
@@ -63,6 +65,7 @@ export interface RoomSeat {
   playerId: string;
   name: string;
   avatar: string;
+  rating?: number;
   connected: boolean;
   reconnectDeadline: number | null;
 }
@@ -104,7 +107,7 @@ export type ServerMessage =
   | { type: 'error'; message: string; code?: string };
 
 export type ClientMessage =
-  | { type: 'set_profile'; playerId: string; name: string; avatar: string }
+  | { type: 'set_profile'; playerId: string; name: string; avatar: string; rating: number }
   | { type: 'get_leaderboard' }
   | { type: 'create_room' }
   | { type: 'join_room'; code: string }

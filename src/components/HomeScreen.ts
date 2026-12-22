@@ -1,8 +1,11 @@
+import { getLevelForRating } from '../game/rating';
 import { escapeHtml, type AppState } from '../game/store';
 import { renderAvatarBadge } from './Avatar';
 import { buildLogoSVG } from './Logo';
 
 export function renderHomeScreen(state: AppState): string {
+  const lvl = getLevelForRating(state.profile.rating);
+
   return `
     <div class="candy-bg-shapes" aria-hidden="true">
       <span class="bg-orb orb-1"></span>
@@ -11,7 +14,9 @@ export function renderHomeScreen(state: AppState): string {
     </div>
     <header class="home-topbar">
       <button class="nav-pill" id="home-profile" title="Profile" aria-label="Profile">
-        ${renderAvatarBadge(state.profile.avatar, 'sm')} ${escapeHtml(state.profile.name)}
+        ${renderAvatarBadge(state.profile.avatar, 'sm')}
+        <span>${escapeHtml(state.profile.name)}</span>
+        <span class="rating-pill" style="background: ${lvl.color};">${state.profile.rating}</span>
       </button>
       <div class="top-actions">
         <button class="icon-btn" id="home-leaderboard" title="Leaderboard" aria-label="Leaderboard">🏆</button>
@@ -22,6 +27,9 @@ export function renderHomeScreen(state: AppState): string {
       <div class="home-logo-block">
         <div class="home-logo">${buildLogoSVG(42)}</div>
         <h1 class="home-title">Blockade</h1>
+        <div class="home-level-chip" style="border-color: ${lvl.color}; color: ${lvl.color};">
+          ${lvl.label} · ${state.profile.rating}
+        </div>
       </div>
 
       <div class="home-primary-actions">

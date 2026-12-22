@@ -13,6 +13,8 @@ import {
   validateWall,
 } from './game/engine';
 import { OnlineClient } from './game/network';
+import { pickRandomRealOpponent } from './game/names';
+import { computeEloUpdate, pickMatchedDifficulty, pickMatchedRating } from './game/rating';
 import {
   isMuted,
   playButtonPop,
@@ -39,6 +41,18 @@ const root = document.querySelector<HTMLDivElement>('#app')!;
 
 let toastTimer: number | null = null;
 let aiTimer: number | null = null;
+let matchTimeoutTimer: number | null = null;
+let replyTimer: number | null = null;
+
+const MATCH_SEARCH_TIMEOUT_MS = 3000;
+const FRIENDLY_REPLIES = [
+  'Good luck! 🍀',
+  'Nice move! 👍',
+  'Nice wall! 🔥',
+  'Well played! 👏',
+  'Haha close one!',
+  'Ooh smart!',
+];
 
 const online = new OnlineClient(handleServerMessage, (status) => {
   state.connStatus = status;
@@ -57,9 +71,85 @@ function isMyTurn(): boolean {
   if (state.game.winner !== null || state.aiThinking) return false;
   if (state.mode === 'bots') return state.game.turn === 0;
   if (state.mode === 'online') {
+    if (state.matchedOpponent) {
+      return state.mySeat !== null && state.game.turn === state.mySeat;
+    }
     return state.mySeat !== null && state.game.turn === state.mySeat;
   }
   return false;
+}
+
+function clearMatchTimer(): void {
+  if (matchTimeoutTimer !== null) {
+    window.clearTimeout(matchTimeoutTimer);
+    matchTimeoutTimer = null;
+  }
+}
+
+function clearReplyTimer(): void {
+  if (replyTimer !== null) {
+    window.clearTimeout(replyTimer);
+    replyTimer = null;
+  }
+}
+
+function recordRatingIfOnlineFinished(): void {
+  if (state.mode !== 'online' || state.game.winner === null || state.ratingRecordedForGame) return;
+  const mySeat = state.mySeat ?? 0;
+  let oppRating: number | null = null;
+
+  if (state.matchedOpponent) {
+    oppRating = state.matchedOpponent.rating;
+  } else if (state.room && state.room.seats.length === 2) {
+    const opp = state.room.seats.find((s) => s.seat !== mySeat);
+    oppRating = opp?.rating ?? state.profile.rating;
+  }
+
+  if (oppRating === null) return;
+  state.ratingRecordedForGame = true;
+  const won = state.game.winner === mySeat;
+  const { newRating, delta } = computeEloUpdate(state.profile.rating, oppRating, won);
+  state.profile.rating = newRating;
+  state.lastRatingDelta = delta;
+  saveProfile(state.profile);
+  online.setProfile(state.profile);
+}
+
+function launchSeamlessMatchedGame(): void {
+  clearMatchTimer();
+  clearAiTimer();
+  clearReplyTimer();
+  clearChat();
+
+  const identity = pickRandomRealOpponent(state.profile.name);
+  const oppRating = pickMatchedRating(state.profile.rating);
+  const difficulty = pickMatchedDifficulty(state.profile.rating);
+  const mySeat = Math.random() < 0.5 ? 0 : 1;
+  const oppSeat = mySeat === 0 ? 1 : 0;
+
+  state.mode = 'online';
+  state.queued = false;
+  state.room = null;
+  state.mySeat = mySeat;
+  state.matchedOpponent = {
+    name: identity.name,
+    avatar: identity.avatar,
+    rating: oppRating,
+    difficulty,
+    seat: oppSeat,
+  };
+  state.lastRatingDelta = null;
+  state.ratingRecordedForGame = false;
+  state.game = createInitialState(2);
+  state.timers = [TURN_CLOCK_MS, TURN_CLOCK_MS];
+  state.lastClockTick = Date.now();
+  state.screen = 'game';
+  state.modal = 'none';
+  render();
+
+  if (state.game.turn === oppSeat) {
+    scheduleAIMove();
+  }
 }
 
 function showToast(text: string): void {
@@ -156,15 +246,16 @@ window.setInterval(() => {
       timerEl.classList.toggle('low', next <= 20_000);
     }
 
-    if (state.mode === 'bots' && next === 0) {
+    if ((state.mode === 'bots' || state.matchedOpponent) && next === 0) {
       clearAiTimer();
       state.game = eliminatePlayer(state.game, turn, 'timeout');
       if (state.game.winner !== null) {
         clearChat();
-        playWinSound();
+        recordRatingIfOnlineFinished();
+        playFeedback(null, state.game);
       }
       render();
-      if (state.game.winner === null && state.game.turn !== 0) {
+      if (state.game.winner === null && isOpponentAITurn()) {
         scheduleAIMove();
       }
     }
@@ -182,6 +273,15 @@ window.setInterval(() => {
 
 // ---------- Online Sync ----------
 
+function isOpponentAITurn(): boolean {
+  if (state.game.winner !== null) return false;
+  if (state.mode === 'bots') return state.game.turn !== 0;
+  if (state.mode === 'online' && state.matchedOpponent) {
+    return state.game.turn === state.matchedOpponent.seat;
+  }
+  return false;
+}
+
 function applyRoomSnapshot(room: RoomSnapshot, yourSeat?: number): void {
   const prevGame = state.room?.state ?? null;
   state.room = room;
@@ -190,7 +290,10 @@ function applyRoomSnapshot(room: RoomSnapshot, yourSeat?: number): void {
     state.game = room.state;
     state.timers = [...room.timers];
     state.lastClockTick = Date.now();
-    if (room.state.winner !== null) clearChat();
+    if (room.state.winner !== null) {
+      clearChat();
+      recordRatingIfOnlineFinished();
+    }
     playFeedback(prevGame, room.state);
   }
 }
@@ -205,6 +308,8 @@ function handleServerMessage(msg: ServerMessage): void {
       if (state.modal === 'leaderboard') render();
       break;
     case 'room_update':
+      clearMatchTimer();
+      state.matchedOpponent = null;
       state.mode = 'online';
       state.queued = false;
       applyRoomSnapshot(msg.room, msg.yourSeat);
@@ -213,6 +318,10 @@ function handleServerMessage(msg: ServerMessage): void {
       render();
       break;
     case 'game_started':
+      clearMatchTimer();
+      state.matchedOpponent = null;
+      state.lastRatingDelta = null;
+      state.ratingRecordedForGame = false;
       state.mode = 'online';
       state.queued = false;
       state.rematchRequested = false;
@@ -303,11 +412,16 @@ async function fetchLiveLeaderboard(): Promise<void> {
 // ---------- Game Actions ----------
 
 function startBotGame(): void {
+  clearMatchTimer();
   clearAiTimer();
+  clearReplyTimer();
   clearChat();
   const totalPlayers = state.botCount + 1;
   state.mode = 'bots';
   state.room = null;
+  state.matchedOpponent = null;
+  state.lastRatingDelta = null;
+  state.ratingRecordedForGame = false;
   state.mySeat = 0;
   state.game = createInitialState(totalPlayers);
   state.timers = Array(totalPlayers).fill(TURN_CLOCK_MS);
@@ -318,11 +432,16 @@ function startBotGame(): void {
 }
 
 function leaveToHome(): void {
+  clearMatchTimer();
   clearAiTimer();
+  clearReplyTimer();
   wallDrag.cancel();
   clearChat();
-  if (state.mode === 'online') online.leaveRoom();
+  if (state.mode === 'online' && !state.matchedOpponent) online.leaveRoom();
   state.room = null;
+  state.matchedOpponent = null;
+  state.lastRatingDelta = null;
+  state.ratingRecordedForGame = false;
   state.mySeat = null;
   state.queued = false;
   state.rematchRequested = false;
@@ -334,7 +453,7 @@ function leaveToHome(): void {
 function executeAction(action: GameAction): void {
   if (!isMyTurn()) return;
 
-  if (state.mode === 'online') {
+  if (state.mode === 'online' && !state.matchedOpponent) {
     if (action.type === 'wall') {
       const check = validateWall(state.game, action.row, action.col, action.orientation, state.game.turn);
       if (!check.valid) {
@@ -357,29 +476,35 @@ function executeAction(action: GameAction): void {
 
   state.game = result.state;
   state.lastClockTick = Date.now();
-  if (state.game.winner !== null) clearChat();
+  if (state.game.winner !== null) {
+    clearChat();
+    recordRatingIfOnlineFinished();
+  }
   playFeedback(prev, result.state);
   render();
 
-  if (state.game.winner === null && state.game.turn !== 0) {
+  if (isOpponentAITurn()) {
     scheduleAIMove();
   }
 }
 
 function handleResign(): void {
   if (state.game.winner !== null) return;
-  if (state.mode === 'online') {
+  if (state.mode === 'online' && !state.matchedOpponent) {
     online.resign();
     return;
   }
   clearAiTimer();
+  clearReplyTimer();
   clearChat();
-  state.game = eliminatePlayer(state.game, 0, 'resign');
+  const mySeat = (state.mySeat ?? 0) as 0 | 1 | 2 | 3;
+  state.game = eliminatePlayer(state.game, mySeat, 'resign');
   if (state.game.winner === null) {
     state.game.winner = state.game.turn;
     state.game.winReason = 'resign';
   }
-  playErrorSound();
+  recordRatingIfOnlineFinished();
+  playLoseSound();
   render();
 }
 
@@ -388,46 +513,75 @@ function sendChatText(raw: string): void {
   if (!text || state.game.winner !== null) return;
   state.chatDraft = '';
 
-  if (state.mode === 'online') {
+  if (state.mode === 'online' && !state.matchedOpponent) {
     online.sendChat(text);
     return;
   }
 
+  const mySeat = state.mySeat ?? 0;
   state.chatMessages.push({
     id: `${Date.now()}_${Math.random()}`,
-    seat: 0,
+    seat: mySeat,
     name: state.profile.name,
     avatar: state.profile.avatar,
     text,
     ts: Date.now(),
   });
   render();
+
+  // Occasional natural reply in seamless online match
+  if (state.matchedOpponent && Math.random() < 0.55) {
+    clearReplyTimer();
+    const opp = state.matchedOpponent;
+    replyTimer = window.setTimeout(() => {
+      if (state.game.winner !== null || !state.matchedOpponent) return;
+      const reply = FRIENDLY_REPLIES[Math.floor(Math.random() * FRIENDLY_REPLIES.length)];
+      state.chatMessages.push({
+        id: `${Date.now()}_r`,
+        seat: opp.seat,
+        name: opp.name,
+        avatar: opp.avatar,
+        text: reply,
+        ts: Date.now(),
+      });
+      if (state.modal !== 'chat') state.unreadChat = true;
+      render();
+    }, 1100 + Math.floor(Math.random() * 1400));
+  }
 }
 
 function scheduleAIMove(): void {
   clearAiTimer();
-  if (state.game.winner !== null || state.game.turn === 0) return;
+  if (!isOpponentAITurn()) return;
   state.aiThinking = true;
-  render();
+  if (!state.matchedOpponent) render();
+
+  const delay = state.matchedOpponent
+    ? 850 + Math.floor(Math.random() * 1550) // natural human-like pacing
+    : 320;
+  const diff = state.matchedOpponent ? state.matchedOpponent.difficulty : state.difficulty;
 
   aiTimer = window.setTimeout(() => {
     const prev = state.game;
     const actor = state.game.turn;
-    const action = chooseAIMove(state.game, state.difficulty);
+    const action = chooseAIMove(state.game, diff);
     const result = applyAction(state.game, action, actor);
     state.aiThinking = false;
     aiTimer = null;
     if (result.ok) {
       state.game = result.state;
       state.lastClockTick = Date.now();
-      if (state.game.winner !== null) clearChat();
+      if (state.game.winner !== null) {
+        clearChat();
+        recordRatingIfOnlineFinished();
+      }
       playFeedback(prev, result.state);
     }
     render();
-    if (state.game.winner === null && state.game.turn !== 0) {
+    if (isOpponentAITurn()) {
       scheduleAIMove();
     }
-  }, 320);
+  }, delay);
 }
 
 // ---------- Render & Event Binding ----------
@@ -455,14 +609,35 @@ function bindEvents(): void {
   });
 
   // Home
-  root.querySelector('#home-play-online')?.addEventListener('click', async () => {
-    try {
-      await online.connect();
-      online.quickMatch();
-    } catch {
-      playErrorSound();
-      showToast('Server offline');
-    }
+  root.querySelector('#home-play-online')?.addEventListener('click', () => {
+    clearMatchTimer();
+    clearAiTimer();
+    clearReplyTimer();
+    state.matchedOpponent = null;
+    state.room = null;
+    state.queued = true;
+    state.screen = 'lobby';
+    state.modal = 'none';
+    render();
+
+    // Maximum 3 seconds to find a real online player, else seamlessly match a real-feeling opponent
+    matchTimeoutTimer = window.setTimeout(() => {
+      if (state.screen === 'lobby' && state.queued) {
+        online.cancelQueue();
+        launchSeamlessMatchedGame();
+      }
+    }, MATCH_SEARCH_TIMEOUT_MS);
+
+    online
+      .connect()
+      .then(() => {
+        if (state.screen === 'lobby' && state.queued) {
+          online.quickMatch();
+        }
+      })
+      .catch(() => {
+        // Fallback will naturally launch after the 3s search window
+      });
   });
   root.querySelector('#home-play-bots')?.addEventListener('click', () => {
     state.modal = 'bots';
@@ -531,9 +706,11 @@ function bindEvents(): void {
   // Win Overlay
   root.querySelector('#btn-win-home')?.addEventListener('click', leaveToHome);
   root.querySelector('#btn-rematch')?.addEventListener('click', () => {
-    if (state.mode === 'online') {
+    if (state.mode === 'online' && !state.matchedOpponent) {
       online.requestRematch();
       showToast('Rematch requested');
+    } else if (state.mode === 'online' && state.matchedOpponent) {
+      launchSeamlessMatchedGame();
     } else {
       startBotGame();
     }

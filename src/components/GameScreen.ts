@@ -1,8 +1,10 @@
 import { PLAYER_COLORS, TURN_CLOCK_MS } from '../game/constants';
 import { getPlayerCount } from '../game/engine';
+import { getLevelForRating } from '../game/rating';
 import { isMuted } from '../game/sound';
 import { escapeHtml, formatClock, type AppState } from '../game/store';
 import type { PlayerId } from '../game/types';
+import { renderAvatarBadge } from './Avatar';
 import { buildBoardSVG } from './Board';
 import { buildLogoSVG } from './Logo';
 
@@ -32,6 +34,12 @@ function renderWinOverlay(state: AppState): string {
   };
   const reasonLabel = reasonMap[state.game.winReason ?? 'goal'] ?? '';
 
+  const ratingDelta = state.lastRatingDelta;
+  const ratingBadge =
+    ratingDelta !== null
+      ? `<div class="rating-delta ${ratingDelta >= 0 ? 'up' : 'down'}">${ratingDelta >= 0 ? `+${ratingDelta}` : ratingDelta} · ${state.profile.rating} (${getLevelForRating(state.profile.rating).label})</div>`
+      : '';
+
   return `
     <div class="overlay">
       <div class="card win-banner">
@@ -40,6 +48,7 @@ function renderWinOverlay(state: AppState): string {
         <h2 class="win-title ${didWin ? 'victory' : 'defeat'}">
           ${didWin ? 'You Won!' : 'You Lost'}
         </h2>
+        ${ratingBadge}
         <div class="win-reason">${reasonLabel}</div>
         <div style="display: flex; gap: 10px; width: 100%; margin-top: 6px;">
           <button class="btn" style="flex: 1;" id="btn-win-home">Home</button>
@@ -84,6 +93,30 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
   const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
   const myWallsLeft = game.wallsLeft[mySeat] ?? 0;
 
+  // In matched online games (real or seamless 3s fallback), show player names & ratings like Chess.com
+  const onlinePlayersBanner = (() => {
+    if (state.mode !== 'online') return '';
+    if (state.room && state.room.seats.length === 2) {
+      const oppSeat = state.room.seats.find((s) => s.seat !== mySeat);
+      if (!oppSeat) return '';
+      const oppRating = oppSeat.rating ?? state.profile.rating;
+      return `<div class="match-vs-bar">
+        <span class="vs-player">${renderAvatarBadge(state.profile.avatar, 'sm')} ${escapeHtml(state.profile.name)} <span class="vs-elo">${state.profile.rating}</span></span>
+        <span class="vs-tag">vs</span>
+        <span class="vs-player">${renderAvatarBadge(oppSeat.avatar, 'sm')} ${escapeHtml(oppSeat.name)} <span class="vs-elo">${oppRating}</span></span>
+      </div>`;
+    }
+    if (state.matchedOpponent) {
+      const opp = state.matchedOpponent;
+      return `<div class="match-vs-bar">
+        <span class="vs-player">${renderAvatarBadge(state.profile.avatar, 'sm')} ${escapeHtml(state.profile.name)} <span class="vs-elo">${state.profile.rating}</span></span>
+        <span class="vs-tag">vs</span>
+        <span class="vs-player">${renderAvatarBadge(opp.avatar, 'sm')} ${escapeHtml(opp.name)} <span class="vs-elo">${opp.rating}</span></span>
+      </div>`;
+    }
+    return '';
+  })();
+
   return `
     <header class="topbar">
       <button class="brand" id="btn-home" title="Home">
@@ -114,6 +147,7 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
     </header>
 
     <main class="game-shell">
+      ${onlinePlayersBanner}
       <section class="hud-bar" aria-label="Players">
         ${chips}
       </section>

@@ -38,6 +38,7 @@ export class OnlineClient {
         playerId: profile.playerId,
         name: profile.name,
         avatar: profile.avatar,
+        rating: profile.rating,
       });
     }
   }
@@ -78,6 +79,7 @@ export class OnlineClient {
             playerId: this.profile.playerId,
             name: this.profile.name,
             avatar: this.profile.avatar,
+            rating: this.profile.rating,
           });
         }
         while (this.pending.length > 0) {
