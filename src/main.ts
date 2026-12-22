@@ -3,6 +3,7 @@ import { renderGameScreen } from './components/GameScreen';
 import { renderHomeScreen } from './components/HomeScreen';
 import { renderLobbyScreen } from './components/LobbyScreen';
 import { renderModal } from './components/Modals';
+import { isBoardFlipped } from './components/Board';
 import { WallDragController } from './components/WallDrag';
 import { chooseAIMove } from './game/ai';
 import {
@@ -67,7 +68,7 @@ online.setProfile(state.profile);
 
 const wallDrag = new WallDragController(
   root,
-  () => ({ game: state.game, canDrag: isMyTurn() }),
+  () => ({ game: state.game, canDrag: isMyTurn(), flipped: isBoardFlipped(state) }),
   (action) => executeAction(action),
 );
 

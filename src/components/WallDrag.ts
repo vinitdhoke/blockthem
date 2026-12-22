@@ -19,7 +19,7 @@ const TOUCH_THUMB_OFFSET_Y = -92;
 
 export class WallDragController {
   private root: HTMLElement;
-  private getState: () => { game: GameState; canDrag: boolean };
+  private getState: () => { game: GameState; canDrag: boolean; flipped: boolean };
   private onDropWall: (action: GameAction) => void;
   private drag: ActiveDrag | null = null;
   private floatingEl: HTMLDivElement | null = null;
@@ -27,7 +27,7 @@ export class WallDragController {
 
   constructor(
     root: HTMLElement,
-    getState: () => { game: GameState; canDrag: boolean },
+    getState: () => { game: GameState; canDrag: boolean; flipped: boolean },
     onDropWall: (action: GameAction) => void,
   ) {
     this.root = root;
@@ -104,6 +104,7 @@ export class WallDragController {
     const svg = this.root.querySelector<SVGSVGElement>('.board-svg');
     if (!svg) return null;
     const rect = svg.getBoundingClientRect();
+    const { flipped } = this.getState();
 
     if (x < rect.left - 18 || x > rect.right + 18 || y < rect.top - 18 || y > rect.bottom + 18) {
       return null;
@@ -113,17 +114,21 @@ export class WallDragController {
     const vy = ((y - rect.top) / rect.height) * BOARD_PX;
     const rawCol = (vx - PAD - CELL - GAP / 2) / STEP;
     const rawRow = (vy - PAD - CELL - GAP / 2) / STEP;
-    let col = Math.round(rawCol);
-    let row = Math.round(rawRow);
+    let dCol = Math.round(rawCol);
+    let dRow = Math.round(rawRow);
 
     // Subtle hysteresis so the dragged wall doesn't jitter on cell midpoints
     if (this.drag && this.drag.snapRow !== null && this.drag.snapCol !== null) {
-      if (Math.abs(rawCol - this.drag.snapCol) < 0.62) col = this.drag.snapCol;
-      if (Math.abs(rawRow - this.drag.snapRow) < 0.62) row = this.drag.snapRow;
+      const prevDRow = flipped ? BOARD_SIZE - 2 - this.drag.snapRow : this.drag.snapRow;
+      const prevDCol = flipped ? BOARD_SIZE - 2 - this.drag.snapCol : this.drag.snapCol;
+      if (Math.abs(rawCol - prevDCol) < 0.62) dCol = prevDCol;
+      if (Math.abs(rawRow - prevDRow) < 0.62) dRow = prevDRow;
     }
 
-    if (row < 0 || row >= BOARD_SIZE - 1 || col < 0 || col >= BOARD_SIZE - 1) return null;
-    return { row, col };
+    if (dRow < 0 || dRow >= BOARD_SIZE - 1 || dCol < 0 || dCol >= BOARD_SIZE - 1) return null;
+    return flipped
+      ? { row: BOARD_SIZE - 2 - dRow, col: BOARD_SIZE - 2 - dCol }
+      : { row: dRow, col: dCol };
   }
 
   private ensureGuideDot(drag: ActiveDrag): void {
@@ -141,7 +146,7 @@ export class WallDragController {
     const drag = this.drag;
     if (!drag) return;
     const svg = this.root.querySelector<SVGSVGElement>('.board-svg');
-    const { game } = this.getState();
+    const { game, flipped } = this.getState();
     const target = this.getTargetPoint(drag);
 
     this.ensureGuideDot(drag);
@@ -165,11 +170,13 @@ export class WallDragController {
         svg.appendChild(ghostGroup);
       }
 
-      const r = wallRect(drag.snapRow, drag.snapCol, drag.orientation);
+      const r = wallRect(drag.snapRow, drag.snapCol, drag.orientation, flipped);
       const check = validateWall(game, drag.snapRow, drag.snapCol, drag.orientation, game.turn);
       const ringColor = check.valid ? 'var(--ok)' : 'var(--bad)';
-      const cx = PAD + (drag.snapCol + 1) * CELL + drag.snapCol * GAP + GAP / 2;
-      const cy = PAD + (drag.snapRow + 1) * CELL + drag.snapRow * GAP + GAP / 2;
+      const dRow = flipped ? BOARD_SIZE - 2 - drag.snapRow : drag.snapRow;
+      const dCol = flipped ? BOARD_SIZE - 2 - drag.snapCol : drag.snapCol;
+      const cx = PAD + (dCol + 1) * CELL + dCol * GAP + GAP / 2;
+      const cy = PAD + (dRow + 1) * CELL + dRow * GAP + GAP / 2;
 
       const ring = ghostGroup.querySelector<SVGCircleElement>('.wall-snap-ring')!;
       ring.setAttribute('cx', String(cx));

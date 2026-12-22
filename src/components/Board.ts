@@ -15,18 +15,28 @@ import { BOARD_SIZE, findShortestPath, getLegalMoves, getPlayerCount } from '../
 import type { AppState } from '../game/store';
 import type { PlayerId, WallOrientation } from '../game/types';
 
-export function wallRect(row: number, col: number, orientation: WallOrientation) {
+export function isBoardFlipped(state: Pick<AppState, 'mode' | 'mySeat' | 'game'>): boolean {
+  return (
+    state.mode === 'online' &&
+    state.mySeat === 1 &&
+    getPlayerCount(state.game) === 2
+  );
+}
+
+export function wallRect(row: number, col: number, orientation: WallOrientation, flipped = false) {
+  const dr = flipped ? BOARD_SIZE - 2 - row : row;
+  const dc = flipped ? BOARD_SIZE - 2 - col : col;
   if (orientation === 'h') {
     return {
-      x: PAD + col * STEP,
-      y: PAD + (row + 1) * CELL + row * GAP + 1,
+      x: PAD + dc * STEP,
+      y: PAD + (dr + 1) * CELL + dr * GAP + 1,
       width: CELL * 2 + GAP,
       height: GAP - 2,
     };
   }
   return {
-    x: PAD + (col + 1) * CELL + col * GAP + 1,
-    y: PAD + row * STEP,
+    x: PAD + (dc + 1) * CELL + dc * GAP + 1,
+    y: PAD + dr * STEP,
     width: GAP - 2,
     height: CELL * 2 + GAP,
   };
@@ -34,6 +44,10 @@ export function wallRect(row: number, col: number, orientation: WallOrientation)
 
 export function buildBoardSVG(state: AppState, myTurn: boolean): string {
   const { game } = state;
+  const flipped = isBoardFlipped(state);
+  const toDisplay = (r: number, c: number) =>
+    flipped ? { dr: BOARD_SIZE - 1 - r, dc: BOARD_SIZE - 1 - c } : { dr: r, dc: c };
+
   const legalMoves = myTurn ? getLegalMoves(game, game.turn) : [];
   const moveSet = new Set(legalMoves.map((m) => `${m.row},${m.col}`));
   const elim = game.eliminated ?? [];
@@ -51,12 +65,14 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
   const parts: string[] = [];
   const pCount = getPlayerCount(game);
 
-  // Outer finish edge bars per player color
+  // Outer finish edge bars (always keep current player's target finish edge at the TOP)
+  const topBarColor = flipped ? 'var(--p2)' : 'var(--p1)';
+  const bottomBarColor = flipped ? 'var(--p1)' : 'var(--p2)';
   parts.push(
-    `<rect x="${PAD}" y="${PAD - 8}" width="${BOARD_PX - PAD * 2}" height="5" rx="2.5" fill="var(--p1)" opacity="0.88" />`,
+    `<rect x="${PAD}" y="${PAD - 8}" width="${BOARD_PX - PAD * 2}" height="5" rx="2.5" fill="${topBarColor}" opacity="0.88" />`,
   );
   parts.push(
-    `<rect x="${PAD}" y="${BOARD_PX - PAD + 3}" width="${BOARD_PX - PAD * 2}" height="5" rx="2.5" fill="var(--p2)" opacity="0.88" />`,
+    `<rect x="${PAD}" y="${BOARD_PX - PAD + 3}" width="${BOARD_PX - PAD * 2}" height="5" rx="2.5" fill="${bottomBarColor}" opacity="0.88" />`,
   );
   if (pCount >= 3) {
     parts.push(
@@ -72,8 +88,9 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
   // Tiles with distinct finish-row/column tinting
   for (let r = 0; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
-      const x = PAD + c * STEP;
-      const y = PAD + r * STEP;
+      const { dr, dc } = toDisplay(r, c);
+      const x = PAD + dc * STEP;
+      const y = PAD + dr * STEP;
       const isAlt = (r + c) % 2 === 1;
       const isTarget = moveSet.has(`${r},${c}`);
       const isLastMove =
@@ -90,7 +107,7 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
         `<rect class="tile${isTarget ? ' tile-move-target' : ''}" data-cell-row="${r}" data-cell-col="${c}" x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="8" fill="${fill}" stroke="#d9bc92" stroke-width="1.6" />`,
       );
 
-      // Player finish place color overlays
+      // Player finish place color overlays (canonical goal rows/cols)
       if (r === 0) {
         parts.push(
           `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="8" fill="${FINISH_TILE_TINTS[0]}" pointer-events="none" />`,
@@ -128,7 +145,10 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
   // Shortest-path hint polyline
   if (hintPath.length > 1) {
     const pts = hintPath
-      .map((cell) => `${PAD + cell.col * STEP + CELL / 2},${PAD + cell.row * STEP + CELL / 2}`)
+      .map((cell) => {
+        const { dr, dc } = toDisplay(cell.row, cell.col);
+        return `${PAD + dc * STEP + CELL / 2},${PAD + dr * STEP + CELL / 2}`;
+      })
       .join(' ');
     const hintPlayer =
       state.mode === 'online' && state.mySeat !== null ? state.mySeat : game.turn;
@@ -140,7 +160,7 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
 
   // Placed walls
   for (const w of game.walls) {
-    const rect = wallRect(w.row, w.col, w.orientation);
+    const rect = wallRect(w.row, w.col, w.orientation, flipped);
     const isLast =
       game.lastAction?.type === 'wall' &&
       game.lastAction.row === w.row &&
@@ -158,8 +178,9 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
     const player = i as PlayerId;
     if (elim.includes(player)) continue;
     const pos = game.pawns[player];
-    const cx = PAD + pos.col * STEP + CELL / 2;
-    const cy = PAD + pos.row * STEP + CELL / 2;
+    const { dr, dc } = toDisplay(pos.row, pos.col);
+    const cx = PAD + dc * STEP + CELL / 2;
+    const cy = PAD + dr * STEP + CELL / 2;
     const color = PLAYER_COLORS[player];
     const rim = PLAYER_LIGHTS[player];
     const isTurn = game.winner === null && game.turn === player;
