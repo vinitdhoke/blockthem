@@ -695,16 +695,19 @@ function scheduleAIMove(): void {
   state.aiThinking = true;
   if (!state.matchedOpponent) render();
 
-  const delay = state.matchedOpponent
-    ? 850 + Math.floor(Math.random() * 1550) // natural human-like pacing
-    : 320;
   const diff = state.matchedOpponent ? state.matchedOpponent.difficulty : state.difficulty;
+  // Pre-compute the move so wall placements pause slightly longer like a real human thinking
+  const actor = state.game.turn;
+  const plannedAction = chooseAIMove(state.game, diff);
+  const delay = state.matchedOpponent
+    ? plannedAction.type === 'wall'
+      ? 1450 + Math.floor(Math.random() * 1450)
+      : 720 + Math.floor(Math.random() * 880)
+    : 320;
 
   aiTimer = window.setTimeout(() => {
     const prev = state.game;
-    const actor = state.game.turn;
-    const action = chooseAIMove(state.game, diff);
-    const result = applyAction(state.game, action, actor);
+    const result = applyAction(state.game, plannedAction, actor);
     state.aiThinking = false;
     aiTimer = null;
     if (result.ok) {
