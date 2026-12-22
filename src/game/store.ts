@@ -23,7 +23,8 @@ export type Modal =
   | 'settings'
   | 'profile'
   | 'chat'
-  | 'install';
+  | 'install'
+  | 'invite';
 
 export interface MatchedOpponent {
   name: string;

@@ -1,5 +1,6 @@
 import { AVATAR_BG, AVATARS, MAX_CHAT_LEN, QUICK_CHATS } from '../game/constants';
 import { getLevelForRating } from '../game/rating';
+import { isIOSDevice } from '../game/prompts';
 import { isMuted } from '../game/sound';
 import { capitalize, escapeHtml, type AppState } from '../game/store';
 import type { AIDifficulty } from '../game/types';
@@ -20,7 +21,9 @@ export function renderModal(state: AppState): string {
     case 'chat':
       return renderChatModal(state);
     case 'install':
-      return renderInstallModal();
+      return renderInstallModal(state);
+    case 'invite':
+      return renderInviteModal();
     default:
       return '';
   }
@@ -210,21 +213,57 @@ function renderChatModal(state: AppState): string {
   `;
 }
 
-function renderInstallModal(): string {
+function renderInstallModal(state: AppState): string {
+  const ios = isIOSDevice();
+  const showNativeBtn = state.canNativeInstall && !ios;
+
   return `
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>📲 Add to Home Screen</h2>
+          <h2>📲 Install Blockade</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
-        <div class="setting-row">
-          <span>1. Tap the <strong>Share</strong> / <strong>Menu (⋮)</strong> button</span>
+        <div class="empty-state" style="padding: 4px 0;">
+          Add Blockade to your home screen for instant, full-screen play!
         </div>
-        <div class="setting-row">
-          <span>2. Tap <strong>Add to Home Screen</strong></span>
+        ${
+          showNativeBtn
+            ? `<button class="btn btn-green home-btn-lg" id="install-popup-btn">Install Now</button>`
+            : ios
+              ? `<div class="setting-row">
+                  <span>1. Tap <strong>Share</strong> (square with ↑)</span>
+                </div>
+                <div class="setting-row">
+                  <span>2. Tap <strong>Add to Home Screen</strong></span>
+                </div>
+                <button class="btn btn-green home-btn-lg" id="modal-close-done">Got it!</button>`
+              : `<div class="setting-row">
+                  <span>1. Tap browser <strong>Menu (⋮)</strong> or <strong>Share</strong></span>
+                </div>
+                <div class="setting-row">
+                  <span>2. Tap <strong>Add to Home Screen</strong></span>
+                </div>
+                <button class="btn btn-green home-btn-lg" id="install-popup-btn">Install Now</button>`
+        }
+      </div>
+    </div>
+  `;
+}
+
+function renderInviteModal(): string {
+  return `
+    <div class="overlay" data-close-modal="1">
+      <div class="card">
+        <div class="card-header">
+          <h2>🤝 Invite Friends</h2>
+          <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
-        <button class="btn btn-green home-btn-lg" id="modal-close-done">Got it!</button>
+        <div class="empty-state" style="padding: 4px 0;">
+          Having fun? Challenge your friends to beat your rating!
+        </div>
+        <button class="btn btn-teal home-btn-lg" id="invite-popup-btn">Share with Friends</button>
+        <button class="btn btn-cream" id="modal-close-done">Maybe Later</button>
       </div>
     </div>
   `;

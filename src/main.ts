@@ -23,6 +23,7 @@ import {
 } from './game/engine';
 import { OnlineClient } from './game/network';
 import { pickRandomRealOpponent } from './game/names';
+import { incrementGamesFinished, resolvePostGamePopup } from './game/prompts';
 import { computeEloUpdate, pickMatchedDifficulty, pickMatchedRating } from './game/rating';
 import {
   isMuted,
@@ -52,6 +53,7 @@ let aiTimer: number | null = null;
 let matchTimeoutTimer: number | null = null;
 let replyTimer: number | null = null;
 let lastRenderedModal = state.modal;
+let pendingPostGamePopup: 'install' | 'invite' | null = null;
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -264,6 +266,8 @@ function clearChat(): void {
 
 function playFeedback(prev: GameState | null, next: GameState): void {
   if (next.winner !== null && (!prev || prev.winner === null)) {
+    const gamesCount = incrementGamesFinished();
+    pendingPostGamePopup = resolvePostGamePopup(state.isInstalled, gamesCount);
     const mySeat = state.mode === 'online' ? state.mySeat : 0;
     if (mySeat !== null && next.winner === mySeat) playWinSound();
     else playLoseSound();
@@ -271,6 +275,35 @@ function playFeedback(prev: GameState | null, next: GameState): void {
   }
   if (next.lastAction?.type === 'wall') playWallSound();
   else if (next.lastAction?.type === 'move') playMoveSound();
+}
+
+function flushPendingPostGamePopup(): void {
+  if (!pendingPostGamePopup) return;
+  state.modal = pendingPostGamePopup;
+  pendingPostGamePopup = null;
+  render();
+}
+
+async function triggerInstallAction(): Promise<void> {
+  if (deferredInstallPrompt) {
+    try {
+      await deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        state.isInstalled = true;
+        showToast('Adding to home screen!');
+      }
+    } catch {
+      // ignore prompt failure
+    }
+    deferredInstallPrompt = null;
+    state.canNativeInstall = false;
+    state.modal = 'none';
+    render();
+    return;
+  }
+  state.modal = 'install';
+  render();
 }
 
 function reasonText(reason?: string): string {
@@ -769,25 +802,8 @@ function bindEvents(): void {
       window.location.origin,
     );
   });
-  root.querySelector('#home-install')?.addEventListener('click', async () => {
-    if (deferredInstallPrompt) {
-      try {
-        await deferredInstallPrompt.prompt();
-        const choice = await deferredInstallPrompt.userChoice;
-        if (choice.outcome === 'accepted') {
-          state.isInstalled = true;
-          showToast('Adding to home screen!');
-        }
-      } catch {
-        // fallback to guide
-      }
-      deferredInstallPrompt = null;
-      state.canNativeInstall = false;
-      render();
-      return;
-    }
-    state.modal = 'install';
-    render();
+  root.querySelector('#home-install')?.addEventListener('click', () => {
+    void triggerInstallAction();
   });
   root.querySelector('#home-leaderboard')?.addEventListener('click', () => {
     state.modal = 'leaderboard';
@@ -855,7 +871,10 @@ function bindEvents(): void {
   });
 
   // Win Overlay
-  root.querySelector('#btn-win-home')?.addEventListener('click', leaveToHome);
+  root.querySelector('#btn-win-home')?.addEventListener('click', () => {
+    leaveToHome();
+    flushPendingPostGamePopup();
+  });
   root.querySelector('#btn-rematch')?.addEventListener('click', () => {
     if (state.mode === 'online' && !state.matchedOpponent) {
       online.requestRematch();
@@ -865,6 +884,7 @@ function bindEvents(): void {
     } else {
       startBotGame();
     }
+    flushPendingPostGamePopup();
   });
 
   // Modal Close
@@ -873,6 +893,18 @@ function bindEvents(): void {
     render();
   });
   root.querySelector('#modal-close-done')?.addEventListener('click', () => {
+    state.modal = 'none';
+    render();
+  });
+  root.querySelector('#install-popup-btn')?.addEventListener('click', () => {
+    void triggerInstallAction();
+  });
+  root.querySelector('#invite-popup-btn')?.addEventListener('click', () => {
+    void shareLink(
+      'Blockade',
+      'Challenge me to a quick match of Blockade!',
+      window.location.origin,
+    );
     state.modal = 'none';
     render();
   });
