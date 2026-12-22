@@ -419,16 +419,56 @@ body {
   margin-top: 2px;
 }
 
-.ad-slot {
+.ad-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: linear-gradient(180deg, #fffaf0 0%, #f5e6cc 100%);
+  display: flex;
+  flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  animation: fadeIn 0.18s ease;
+}
+
+.ad-fullscreen-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #e3c89e;
+}
+
+.ad-sponsored-pill {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #f3e0c2;
+  color: var(--ink-muted);
+}
+
+.ad-close-btn {
+  padding: 8px 14px;
+  font-size: 0.84rem;
+}
+
+.ad-fullscreen-body {
+  flex: 1;
   width: 100%;
-  min-height: 90px;
+  max-width: 540px;
+  margin: 14px auto 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 14px;
-  background: #fff7e8;
-  border: 2px dashed #e3c89e;
-  overflow: hidden;
+  overflow-y: auto;
+  border-radius: 20px;
+  background: #fffdf8;
+  border: 2px solid #e3c89e;
+  padding: 12px;
 }
 
 .home-nav-row {

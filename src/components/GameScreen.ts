@@ -1,4 +1,3 @@
-import { ADSTERRA_CONFIG, shouldShowEndGameAd } from '../game/ads';
 import { PLAYER_COLORS, TURN_CLOCK_MS } from '../game/constants';
 import { getPlayerCount } from '../game/engine';
 import { getLevelForRating } from '../game/rating';
@@ -41,8 +40,6 @@ function renderWinOverlay(state: AppState): string {
       ? `<div class="rating-delta ${ratingDelta >= 0 ? 'up' : 'down'}">${ratingDelta >= 0 ? `+${ratingDelta}` : ratingDelta} · ${state.profile.rating} (${getLevelForRating(state.profile.rating).label})</div>`
       : '';
 
-  const showAdSlot = shouldShowEndGameAd() && ADSTERRA_CONFIG.enabled;
-
   return `
     <div class="overlay">
       <div class="card win-banner">
@@ -53,7 +50,6 @@ function renderWinOverlay(state: AppState): string {
         </h2>
         ${ratingBadge}
         <div class="win-reason">${reasonLabel}</div>
-        ${showAdSlot ? `<div class="ad-slot" id="end-game-ad-slot"></div>` : ''}
         <div style="display: flex; gap: 10px; width: 100%; margin-top: 6px;">
           <button class="btn" style="flex: 1;" id="btn-win-home">Home</button>
           <button class="btn btn-green" style="flex: 1;" id="btn-rematch">${state.mode === 'online' ? 'Rematch!' : 'Play Again!'}</button>

@@ -1,3 +1,4 @@
+import { ADSTERRA_CONFIG } from '../game/ads';
 import { AVATAR_BG, AVATARS, MAX_CHAT_LEN, QUICK_CHATS } from '../game/constants';
 import { getLevelForRating } from '../game/rating';
 import { isIOSDevice } from '../game/prompts';
@@ -26,6 +27,8 @@ export function renderModal(state: AppState): string {
       return renderInviteModal();
     case 'resign':
       return renderResignModal();
+    case 'ad':
+      return renderAdInterstitialModal();
     default:
       return '';
   }
@@ -287,6 +290,20 @@ function renderResignModal(): string {
           <button class="btn btn-danger" style="flex: 1;" id="resign-confirm-btn">Yes, Resign</button>
         </div>
       </div>
+    </div>
+  `;
+}
+
+function renderAdInterstitialModal(): string {
+  return `
+    <div class="ad-fullscreen-overlay" role="dialog" aria-label="Sponsored advertisement">
+      <div class="ad-fullscreen-header">
+        <span class="ad-sponsored-pill">Sponsored</span>
+        <button class="btn btn-cream ad-close-btn" id="ad-continue-btn" disabled>
+          Continue in ${ADSTERRA_CONFIG.countdownSeconds}s
+        </button>
+      </div>
+      <div class="ad-fullscreen-body" id="adsterra-interstitial-mount"></div>
     </div>
   `;
 }

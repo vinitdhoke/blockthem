@@ -6,7 +6,12 @@ import { renderModal } from './components/Modals';
 import { renderAvatarBadge } from './components/Avatar';
 import { isBoardFlipped } from './components/Board';
 import { WallDragController } from './components/WallDrag';
-import { markGameplayStarted, mountAdsterraSlot } from './game/ads';
+import {
+  ADSTERRA_CONFIG,
+  markGameplayStarted,
+  mountAdsterraInterstitial,
+  shouldShowEndGameAd,
+} from './game/ads';
 import { chooseAIMove } from './game/ai';
 import {
   fetchLeaderboardFromServer,
@@ -55,6 +60,8 @@ let matchTimeoutTimer: number | null = null;
 let replyTimer: number | null = null;
 let lastRenderedModal = state.modal;
 let pendingPostGamePopup: 'install' | 'invite' | null = null;
+let adCountdownTimer: number | null = null;
+let pendingAfterAd: (() => void) | null = null;
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -278,6 +285,50 @@ function playFeedback(prev: GameState | null, next: GameState): void {
   }
   if (next.lastAction?.type === 'wall') playWallSound();
   else if (next.lastAction?.type === 'move') playMoveSound();
+}
+
+function clearAdCountdown(): void {
+  if (adCountdownTimer !== null) {
+    window.clearInterval(adCountdownTimer);
+    adCountdownTimer = null;
+  }
+}
+
+function showAdThen(nextStep: () => void): void {
+  if (!shouldShowEndGameAd()) {
+    nextStep();
+    return;
+  }
+  clearAdCountdown();
+  pendingAfterAd = nextStep;
+  state.modal = 'ad';
+  render();
+
+  const mount = root.querySelector<HTMLElement>('#adsterra-interstitial-mount');
+  mountAdsterraInterstitial(mount);
+
+  let remaining = ADSTERRA_CONFIG.countdownSeconds;
+  const btn = root.querySelector<HTMLButtonElement>('#ad-continue-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = `Continue in ${remaining}s`;
+  }
+
+  adCountdownTimer = window.setInterval(() => {
+    remaining -= 1;
+    const activeBtn = root.querySelector<HTMLButtonElement>('#ad-continue-btn');
+    if (remaining <= 0) {
+      clearAdCountdown();
+      if (activeBtn) {
+        activeBtn.disabled = false;
+        activeBtn.textContent = 'Continue ✕';
+      }
+      return;
+    }
+    if (activeBtn) {
+      activeBtn.textContent = `Continue in ${remaining}s`;
+    }
+  }, 1000);
 }
 
 function flushPendingPostGamePopup(): void {
@@ -752,9 +803,6 @@ function render(): void {
 
   const list = root.querySelector<HTMLDivElement>('#chat-list');
   if (list) list.scrollTop = list.scrollHeight;
-
-  const adSlot = root.querySelector<HTMLElement>('#end-game-ad-slot');
-  if (adSlot) mountAdsterraSlot(adSlot);
 }
 
 function bindEvents(): void {
@@ -883,20 +931,32 @@ function bindEvents(): void {
 
   // Win Overlay
   root.querySelector('#btn-win-home')?.addEventListener('click', () => {
-    leaveToHome();
-    flushPendingPostGamePopup();
+    showAdThen(() => {
+      leaveToHome();
+      flushPendingPostGamePopup();
+    });
   });
   root.querySelector('#btn-rematch')?.addEventListener('click', () => {
-    if (state.mode === 'online' && !state.matchedOpponent) {
-      // Room socket is destroyed after game end; start a fresh online match cleanly
-      leaveToHome();
-      root.querySelector<HTMLButtonElement>('#home-play-online')?.click();
-    } else if (state.mode === 'online' && state.matchedOpponent) {
-      launchSeamlessMatchedGame();
-    } else {
-      startBotGame();
-    }
-    flushPendingPostGamePopup();
+    showAdThen(() => {
+      if (state.mode === 'online' && !state.matchedOpponent) {
+        // Room socket is destroyed after game end; start a fresh online match cleanly
+        leaveToHome();
+        root.querySelector<HTMLButtonElement>('#home-play-online')?.click();
+      } else if (state.mode === 'online' && state.matchedOpponent) {
+        launchSeamlessMatchedGame();
+      } else {
+        startBotGame();
+      }
+      flushPendingPostGamePopup();
+    });
+  });
+  root.querySelector('#ad-continue-btn')?.addEventListener('click', () => {
+    clearAdCountdown();
+    state.modal = 'none';
+    const next = pendingAfterAd;
+    pendingAfterAd = null;
+    if (next) next();
+    else render();
   });
 
   // Modal Close

@@ -1,23 +1,19 @@
 /**
- * Adsterra Monetization Hook
+ * Adsterra Native Banner — Full-Screen Post-Game Interstitial
  *
- * Rule:
+ * Rules:
  * - First 5 minutes of gameplay: NO ads shown.
- * - After 5 minutes: show an ad slot on every game end screen.
- *
- * To activate Adsterra later:
- * 1. Set `enabled: true`
- * 2. Paste your `invokeScriptUrl` and `zoneKey` (or `directLinkUrl`) from Adsterra dashboard.
+ * - After 5 minutes: shown in a full-screen interstitial overlay after every game ends,
+ *   with a clean 5-second countdown to Continue / Close.
  */
 export const ADSTERRA_CONFIG = {
-  enabled: false,
-  invokeScriptUrl: '', // e.g. 'https://www.highperformanceformat.com/<ZONE_KEY>/invoke.js'
-  zoneKey: '',         // e.g. '<ZONE_KEY>'
-  width: 300,
-  height: 250,
+  enabled: true,
+  scriptUrl: 'https://bauval.org/21/538d463563e563e0b7a8a90d057afc22',
+  containerId: 'container-538d463563e563e0b7a8a90d057afc22',
+  countdownSeconds: 5,
 };
 
-const GRACE_PERIOD_MS = 5 * 60 * 1000; // 5 minutes
+const GRACE_PERIOD_MS = 5 * 60 * 1000; // 5 minutes ad-free
 const FIRST_PLAY_KEY = 'blockthem_first_play_ts';
 
 let memoryFirstPlayTs: number | null = null;
@@ -58,33 +54,22 @@ export function getAdGraceRemainingMs(): number {
 }
 
 export function shouldShowEndGameAd(): boolean {
-  return getAdGraceRemainingMs() === 0;
+  return ADSTERRA_CONFIG.enabled && getAdGraceRemainingMs() === 0;
 }
 
-/** Mounts the Adsterra ad tag inside `container` once ADSTERRA_CONFIG is configured. */
-export function mountAdsterraSlot(container: HTMLElement | null): void {
-  if (!container) return;
-  if (!shouldShowEndGameAd()) return;
-  if (!ADSTERRA_CONFIG.enabled || !ADSTERRA_CONFIG.invokeScriptUrl || !ADSTERRA_CONFIG.zoneKey) {
-    return;
-  }
+/** Mounts the Adsterra Native Banner script into the full-screen interstitial container. */
+export function mountAdsterraInterstitial(container: HTMLElement | null): void {
+  if (!container || !ADSTERRA_CONFIG.enabled) return;
 
   container.innerHTML = '';
-  const optionsScript = document.createElement('script');
-  optionsScript.type = 'text/javascript';
-  optionsScript.text = `atOptions = {
-    'key': '${ADSTERRA_CONFIG.zoneKey}',
-    'format': 'iframe',
-    'height': ${ADSTERRA_CONFIG.height},
-    'width': ${ADSTERRA_CONFIG.width},
-    'params': {}
-  };`;
+  const adDiv = document.createElement('div');
+  adDiv.id = ADSTERRA_CONFIG.containerId;
+  container.appendChild(adDiv);
 
-  const invokeScript = document.createElement('script');
-  invokeScript.type = 'text/javascript';
-  invokeScript.src = ADSTERRA_CONFIG.invokeScriptUrl;
-  invokeScript.async = true;
-
-  container.appendChild(optionsScript);
-  container.appendChild(invokeScript);
+  const script = document.createElement('script');
+  script.async = true;
+  script.setAttribute('fetchpriority', 'high');
+  script.setAttribute('data-cfasync', 'false');
+  script.src = ADSTERRA_CONFIG.scriptUrl;
+  container.appendChild(script);
 }
