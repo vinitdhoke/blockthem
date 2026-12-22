@@ -24,6 +24,8 @@ export function renderModal(state: AppState): string {
       return renderInstallModal(state);
     case 'invite':
       return renderInviteModal();
+    case 'resign':
+      return renderResignModal();
     default:
       return '';
   }
@@ -264,6 +266,26 @@ function renderInviteModal(): string {
         </div>
         <button class="btn btn-teal home-btn-lg" id="invite-popup-btn">Share with Friends</button>
         <button class="btn btn-cream" id="modal-close-done">Maybe Later</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderResignModal(): string {
+  return `
+    <div class="overlay" data-close-modal="1">
+      <div class="card">
+        <div class="card-header">
+          <h2>Resign Game?</h2>
+          <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
+        </div>
+        <div class="empty-state" style="padding: 4px 0;">
+          Are you sure you want to resign? You will lose this match.
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button class="btn btn-cream" style="flex: 1;" id="modal-close-done">Cancel</button>
+          <button class="btn btn-danger" style="flex: 1;" id="resign-confirm-btn">Yes, Resign</button>
+        </div>
       </div>
     </div>
   `;

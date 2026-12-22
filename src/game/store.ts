@@ -24,7 +24,8 @@ export type Modal =
   | 'profile'
   | 'chat'
   | 'install'
-  | 'invite';
+  | 'invite'
+  | 'resign';
 
 export interface MatchedOpponent {
   name: string;

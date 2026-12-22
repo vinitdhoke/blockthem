@@ -875,7 +875,11 @@ function bindEvents(): void {
   root.querySelector('#drag-wall-v')?.addEventListener('pointerdown', (e) => wallDrag.start('v', e as PointerEvent));
 
   // Dock & Board
-  root.querySelector('#btn-resign')?.addEventListener('click', handleResign);
+  root.querySelector('#btn-resign')?.addEventListener('click', () => {
+    if (state.game.winner !== null) return;
+    state.modal = 'resign';
+    render();
+  });
   root.querySelectorAll<SVGRectElement>('.tile-move-target').forEach((el) => {
     el.addEventListener('click', () => {
       executeAction({
@@ -911,6 +915,10 @@ function bindEvents(): void {
   root.querySelector('#modal-close-done')?.addEventListener('click', () => {
     state.modal = 'none';
     render();
+  });
+  root.querySelector('#resign-confirm-btn')?.addEventListener('click', () => {
+    state.modal = 'none';
+    handleResign();
   });
   root.querySelector('#install-popup-btn')?.addEventListener('click', () => {
     void triggerInstallAction();
