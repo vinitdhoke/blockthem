@@ -111,8 +111,16 @@ export class WallDragController {
 
     const vx = ((x - rect.left) / rect.width) * BOARD_PX;
     const vy = ((y - rect.top) / rect.height) * BOARD_PX;
-    const col = Math.round((vx - PAD - CELL - GAP / 2) / STEP);
-    const row = Math.round((vy - PAD - CELL - GAP / 2) / STEP);
+    const rawCol = (vx - PAD - CELL - GAP / 2) / STEP;
+    const rawRow = (vy - PAD - CELL - GAP / 2) / STEP;
+    let col = Math.round(rawCol);
+    let row = Math.round(rawRow);
+
+    // Subtle hysteresis so the dragged wall doesn't jitter on cell midpoints
+    if (this.drag && this.drag.snapRow !== null && this.drag.snapCol !== null) {
+      if (Math.abs(rawCol - this.drag.snapCol) < 0.62) col = this.drag.snapCol;
+      if (Math.abs(rawRow - this.drag.snapRow) < 0.62) row = this.drag.snapRow;
+    }
 
     if (row < 0 || row >= BOARD_SIZE - 1 || col < 0 || col >= BOARD_SIZE - 1) return null;
     return { row, col };

@@ -147,7 +147,7 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
       game.lastAction.col === w.col &&
       game.lastAction.orientation === w.orientation;
     const fill = isLast ? (LAST_WALL_TINTS[w.owner] ?? 'var(--walnut)') : 'var(--walnut)';
-    parts.push(`<g class="wall-placed">
+    parts.push(`<g class="wall-placed${isLast ? ' wall-new' : ''}">
       <rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" rx="4" fill="${fill}" />
       <rect x="${rect.x + 2}" y="${rect.y + 1.5}" width="${Math.max(4, rect.width - 4)}" height="${Math.max(2, rect.height / 3)}" rx="2" fill="rgba(255,255,255,0.16)" />
     </g>`);
