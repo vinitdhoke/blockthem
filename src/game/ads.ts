@@ -1,5 +1,5 @@
 /**
- * Adsterra Native Banner — Full-Screen Post-Game Interstitial
+ * Adsterra Script — Full-Screen Post-Game Interstitial
  *
  * Testing mode:
  * - GRACE_PERIOD_MS = 0 (shows after every game ends immediately)
@@ -7,8 +7,7 @@
  */
 export const ADSTERRA_CONFIG = {
   enabled: true,
-  scriptUrl: 'https://bauval.org/21/538d463563e563e0b7a8a90d057afc22',
-  containerId: 'container-538d463563e563e0b7a8a90d057afc22',
+  scriptUrl: 'https://abscloud.org/1/59cd39c5c9a056950be63512d835c6ad',
   countdownSeconds: 0, // immediate close button for easy testing
 };
 
@@ -56,18 +55,12 @@ export function shouldShowEndGameAd(): boolean {
   return ADSTERRA_CONFIG.enabled && getAdGraceRemainingMs() === 0;
 }
 
-/** Mounts the Adsterra Native Banner script into the full-screen interstitial container. */
+/** Mounts the Adsterra script inside the full-screen interstitial container. */
 export function mountAdsterraInterstitial(container: HTMLElement | null): void {
   if (!container || !ADSTERRA_CONFIG.enabled) return;
 
   container.innerHTML = '';
-  const adDiv = document.createElement('div');
-  adDiv.id = ADSTERRA_CONFIG.containerId;
-  container.appendChild(adDiv);
-
   const script = document.createElement('script');
-  script.async = true;
-  script.setAttribute('fetchpriority', 'high');
   script.setAttribute('data-cfasync', 'false');
   script.src = ADSTERRA_CONFIG.scriptUrl;
   container.appendChild(script);
