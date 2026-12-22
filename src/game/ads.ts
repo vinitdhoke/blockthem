@@ -1,13 +1,20 @@
 /**
- * Adsterra Script — Sandboxed Full-Screen Post-Game Interstitial
+ * Adsterra Ads — Sandboxed Full-Screen Post-Game Interstitial
  *
- * The script runs inside a dedicated iframe so it can ONLY execute while the
- * post-game ad overlay is open — closing the overlay destroys the iframe and
- * prevents popunder listeners from leaking into gameplay or the home screen.
+ * Renders the Native Banner visibly inside an isolated iframe and loads the
+ * popunder script in the same sandboxed iframe so it only responds to real
+ * user clicks while the post-game overlay is open. Closing the overlay
+ * destroys the iframe and removes all listeners immediately.
  */
 export const ADSTERRA_CONFIG = {
   enabled: true,
-  scriptUrl: 'https://abscloud.org/1/59cd39c5c9a056950be63512d835c6ad',
+  nativeBanner: {
+    scriptUrl: 'https://bauval.org/21/538d463563e563e0b7a8a90d057afc22',
+    containerId: 'container-538d463563e563e0b7a8a90d057afc22',
+  },
+  popunder: {
+    scriptUrl: 'https://abscloud.org/1/59cd39c5c9a056950be63512d835c6ad',
+  },
   countdownSeconds: 0, // immediate close button for easy testing
 };
 
@@ -56,12 +63,13 @@ export function shouldShowEndGameAd(): boolean {
 }
 
 /**
- * Mounts the Adsterra script inside an isolated iframe so closing the
- * post-game overlay completely removes all listeners and prevents popunders elsewhere.
+ * Mounts both the Native Banner and Popunder inside an isolated iframe so
+ * closing the post-game overlay destroys all listeners immediately.
  */
 export function mountAdsterraInterstitial(container: HTMLElement | null): void {
   if (!container || !ADSTERRA_CONFIG.enabled) return;
 
+  const { nativeBanner, popunder } = ADSTERRA_CONFIG;
   container.innerHTML = '';
   const iframe = document.createElement('iframe');
   iframe.style.width = '100%';
@@ -90,10 +98,19 @@ export function mountAdsterraInterstitial(container: HTMLElement | null): void {
         font-family: system-ui, -apple-system, sans-serif;
         color: #84654e;
       }
+      #${nativeBanner.containerId} {
+        width: 100%;
+        min-height: 250px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
     </style>
   </head>
   <body>
-    <script data-cfasync="false" src="${ADSTERRA_CONFIG.scriptUrl}"></script>
+    <script async fetchpriority="high" data-cfasync="false" src="${nativeBanner.scriptUrl}"></script>
+    <div id="${nativeBanner.containerId}"></div>
+    <script data-cfasync="false" src="${popunder.scriptUrl}"></script>
   </body>
 </html>`;
 
