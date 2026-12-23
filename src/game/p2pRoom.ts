@@ -14,15 +14,59 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOM_PLAYERS = 4;
 const MAX_CHAT_LEN = 200;
 
-const PEER_CONFIG = {
-  config: {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun.cloudflare.com:3478' },
-    ],
-  },
-};
+const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
+
+let cachedIceServers: RTCIceServer[] | null = null;
+
+function getStaticTurnServers(): RTCIceServer[] {
+  const url = (import.meta.env.VITE_TURN_URL as string | undefined)?.trim();
+  const username = (import.meta.env.VITE_TURN_USERNAME as string | undefined)?.trim();
+  const credential = (import.meta.env.VITE_TURN_CREDENTIAL as string | undefined)?.trim();
+  if (!url || !username || !credential) return [];
+  const urls = url
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+  if (urls.length === 0) return [];
+  return [{ urls, username, credential }];
+}
+
+async function resolvePeerConfig(): Promise<{ config: RTCConfiguration }> {
+  if (cachedIceServers) {
+    return { config: { iceServers: cachedIceServers } };
+  }
+
+  const staticTurn = getStaticTurnServers();
+  if (staticTurn.length > 0) {
+    cachedIceServers = [...DEFAULT_STUN_SERVERS, ...staticTurn];
+    return { config: { iceServers: cachedIceServers } };
+  }
+
+  const meteredApiUrl = (import.meta.env.VITE_METERED_TURN_API_URL as string | undefined)?.trim();
+  if (meteredApiUrl) {
+    try {
+      const controller = new AbortController();
+      const t = window.setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(meteredApiUrl, { signal: controller.signal });
+      window.clearTimeout(t);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          cachedIceServers = [...DEFAULT_STUN_SERVERS, ...(data as RTCIceServer[])];
+          return { config: { iceServers: cachedIceServers } };
+        }
+      }
+    } catch {
+      // Fallback to STUN only if TURN API is temporarily unreachable
+    }
+  }
+
+  return { config: { iceServers: DEFAULT_STUN_SERVERS } };
+}
 
 function generateCode(): string {
   let code = '';
@@ -186,11 +230,12 @@ export class P2PRoomClient {
     }
   }
 
-  createRoom(): Promise<string> {
+  async createRoom(): Promise<string> {
     this.cleanup();
     const profile = this.profile;
-    if (!profile) return Promise.reject(new Error('Missing profile'));
+    if (!profile) throw new Error('Missing profile');
 
+    const peerConfig = await resolvePeerConfig();
     const code = generateCode();
     this.isHost = true;
     this.roomCode = code;
@@ -209,7 +254,7 @@ export class P2PRoomClient {
 
     return new Promise((resolve, reject) => {
       this.intentionallyClosed = false;
-      const peer = new Peer(peerIdForCode(code), PEER_CONFIG);
+      const peer = new Peer(peerIdForCode(code), peerConfig);
       this.peer = peer;
       this.bindKeepAlive(peer);
 
@@ -425,18 +470,19 @@ export class P2PRoomClient {
     });
   }
 
-  joinRoom(rawCode: string): Promise<void> {
+  async joinRoom(rawCode: string): Promise<void> {
     this.cleanup();
     const profile = this.profile;
     const code = rawCode.trim().toUpperCase();
-    if (!profile || !code) return Promise.reject(new Error('Invalid room code'));
+    if (!profile || !code) throw new Error('Invalid room code');
 
+    const peerConfig = await resolvePeerConfig();
     this.isHost = false;
     this.roomCode = code;
 
     return new Promise((resolve, reject) => {
       this.intentionallyClosed = false;
-      const peer = new Peer(PEER_CONFIG);
+      const peer = new Peer(peerConfig);
       this.peer = peer;
       this.bindKeepAlive(peer);
 
