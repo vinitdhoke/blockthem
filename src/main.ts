@@ -1029,7 +1029,9 @@ function bindEvents(): void {
       online.createRoom();
     } catch {
       playErrorSound();
-      showToast('Server offline');
+      state.modal = 'none';
+      showToast('Rooms busy — starting Play Online!');
+      launchSeamlessMatchedGame();
     }
   });
   const codeInput = root.querySelector<HTMLInputElement>('#input-room-code');
@@ -1051,7 +1053,7 @@ function bindEvents(): void {
       online.joinRoom(code);
     } catch {
       playErrorSound();
-      showToast('Server offline');
+      showToast('Rooms are busy — try Play Online!');
     }
   });
 

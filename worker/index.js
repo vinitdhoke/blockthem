@@ -1442,8 +1442,113 @@ export default {
       url.pathname === '/leaderboard' ||
       url.pathname.startsWith('/api/')
     ) {
-      const stub = env.BLOCKTHEM_HUB.getByName('global');
-      return stub.fetch(request);
+      try {
+        const stub = env.BLOCKTHEM_HUB.getByName('global');
+        return await stub.fetch(request);
+      } catch {
+        // Graceful degradation if Durable Objects free-tier daily quota is temporarily reached
+        if (url.pathname === '/health') {
+          return Response.json(
+            { ok: true, service: 'blockthem-cloudflare', mode: 'degraded' },
+            { headers: CORS_HEADERS },
+          );
+        }
+        if (url.pathname === '/leaderboard') {
+          return Response.json({ entries: [], degraded: true }, { headers: CORS_HEADERS });
+        }
+        if (url.pathname === '/api/heartbeat') {
+          return Response.json({ ok: true, degraded: true }, { headers: CORS_HEADERS });
+        }
+        if (url.pathname === '/api/user' && request.method === 'GET') {
+          const id = (url.searchParams.get('id') || 'guest').slice(0, 64);
+          return Response.json(
+            {
+              degraded: true,
+              user: {
+                playerId: id,
+                name: `Player ${id.slice(-4).toUpperCase()}`,
+                avatar: '🦊',
+                rating: 600,
+                level: 'Medium',
+                wins: 0,
+                losses: 0,
+                games: 0,
+                settings: { muted: false, showHint: false, difficulty: 'medium' },
+                updatedAt: Date.now(),
+              },
+            },
+            { headers: CORS_HEADERS },
+          );
+        }
+        if (url.pathname === '/api/user' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const id = String(body.playerId || 'guest').slice(0, 64);
+          return Response.json(
+            {
+              degraded: true,
+              user: {
+                playerId: id,
+                name: sanitizeName(body.name || `Player ${id.slice(-4).toUpperCase()}`),
+                avatar: sanitizeAvatar(body.avatar || '🦊'),
+                rating: 600,
+                level: 'Medium',
+                wins: 0,
+                losses: 0,
+                games: 0,
+                settings: {
+                  muted: Boolean(body.muted),
+                  showHint: Boolean(body.showHint),
+                  difficulty: sanitizeDifficulty(body.difficulty),
+                },
+                updatedAt: Date.now(),
+              },
+            },
+            { headers: CORS_HEADERS },
+          );
+        }
+        if (url.pathname === '/api/match-result' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const id = String(body.playerId || 'guest').slice(0, 64);
+          const opp = Number.isFinite(body.opponentRating) ? body.opponentRating : 600;
+          const { newRating, delta } = computeElo(600, opp, Boolean(body.won));
+          return Response.json(
+            {
+              degraded: true,
+              delta,
+              leaderboard: [],
+              user: {
+                playerId: id,
+                name: `Player ${id.slice(-4).toUpperCase()}`,
+                avatar: '🦊',
+                rating: newRating,
+                level: getLevelLabel(newRating),
+                wins: body.won ? 1 : 0,
+                losses: body.won ? 0 : 1,
+                games: 1,
+                settings: { muted: false, showHint: false, difficulty: 'medium' },
+                updatedAt: Date.now(),
+              },
+            },
+            { headers: CORS_HEADERS },
+          );
+        }
+        if (url.pathname === '/api/admin/stats') {
+          return Response.json(
+            { error: 'Database quota reached. Resets at 00:00 UTC.' },
+            { status: 503, headers: { 'Cache-Control': 'no-store' } },
+          );
+        }
+        if (url.pathname === '/api/admin/login') {
+          return Response.json(
+            { error: 'Database quota reached. Try again after 00:00 UTC.' },
+            { status: 503 },
+          );
+        }
+        return Response.json(
+          { error: 'Rooms are temporarily busy. Try Play Online!', code: 'TEMPORARILY_BUSY' },
+          { status: 503, headers: CORS_HEADERS },
+        );
+      }
     }
     return env.ASSETS.fetch(request);
   },
