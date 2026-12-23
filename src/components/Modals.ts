@@ -27,6 +27,8 @@ export function renderModal(state: AppState): string {
       return renderInviteModal();
     case 'resign':
       return renderResignModal();
+    case 'replays':
+      return renderReplaysModal(state);
     case 'ad':
       return renderAdInterstitialModal();
     default:
@@ -302,6 +304,42 @@ function renderResignModal(): string {
           <button class="btn btn-cream" style="flex: 1;" id="modal-close-done">Cancel</button>
           <button class="btn btn-danger" style="flex: 1;" id="resign-confirm-btn">Yes, Resign</button>
         </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderReplaysModal(state: AppState): string {
+  const list = state.savedReplays;
+  return `
+    <div class="overlay" data-close-modal="1">
+      <div class="card">
+        <div class="card-header">
+          <h2>🎞️ Saved Games</h2>
+          <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
+        </div>
+        ${
+          list.length === 0
+            ? `<div class="empty-state">No saved games yet.<br/>Tap the red dot during a game to record moves locally!</div>`
+            : `<div class="replay-list">
+                ${list
+                  .map((r) => {
+                    const dt = new Date(r.createdAt).toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                    });
+                    return `<div class="replay-row">
+                      <button class="replay-open-btn" data-replay-open="${escapeHtml(r.id)}">
+                        <span class="replay-row-title">${escapeHtml(r.title)}</span>
+                        <span class="replay-row-meta">${r.steps.length} moves · ${dt}</span>
+                      </button>
+                      <button class="icon-btn replay-mini-btn" data-replay-share="${escapeHtml(r.id)}" title="Share link">🔗</button>
+                      <button class="icon-btn replay-mini-btn" data-replay-delete="${escapeHtml(r.id)}" title="Delete">🗑️</button>
+                    </div>`;
+                  })
+                  .join('')}
+              </div>`
+        }
       </div>
     </div>
   `;

@@ -1512,3 +1512,119 @@ body {
 .pawn-piece-icon {
   user-select: none;
 }
+
+/* ---------- Saved Games & Step-by-Step Replay Viewer ---------- */
+.replay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.replay-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #fffaf0;
+  border: 2px solid #e7d2b1;
+  border-radius: 16px;
+  padding: 6px 8px;
+}
+
+.replay-open-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  padding: 4px 6px;
+}
+
+.replay-row-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--walnut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.replay-row-meta {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.replay-mini-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+
+.replay-shell {
+  gap: 12px;
+}
+
+.replay-step-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  background: #fffaf0;
+  border: 2px solid #e7d2b1;
+  border-radius: 999px;
+  padding: 8px 14px;
+  box-shadow: 0 3px 0 rgba(166, 113, 63, 0.25);
+}
+
+.replay-step-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.replay-step-text {
+  flex: 1;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--walnut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.replay-step-count {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 520px;
+}
+
+.replay-nav-btn {
+  flex: 1.4;
+  min-height: 46px;
+}
+
+.replay-home-btn {
+  flex: 0.8;
+  min-height: 46px;
+}

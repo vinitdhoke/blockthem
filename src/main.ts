@@ -3,6 +3,7 @@ import { renderGameScreen } from './components/GameScreen';
 import { renderHomeScreen } from './components/HomeScreen';
 import { renderLobbyScreen } from './components/LobbyScreen';
 import { renderModal } from './components/Modals';
+import { renderReplayScreen } from './components/ReplayScreen';
 import { renderAvatarBadge } from './components/Avatar';
 import { isBoardFlipped } from './components/Board';
 import { WallDragController } from './components/WallDrag';
@@ -44,7 +45,16 @@ import {
   setMuted,
 } from './game/sound';
 import { savePawnPiece, saveProfile } from './game/storage';
-import { GameplayRecorder } from './game/recorder';
+import {
+  buildReplayShareUrl,
+  decodeReplayParam,
+  deleteReplayLocal,
+  exportReplayJson,
+  loadSavedReplays,
+  saveReplayLocal,
+  type RecordedStep,
+  type SavedReplay,
+} from './game/replays';
 import { createAppState, formatClock } from './game/store';
 import type {
   AIDifficulty,
@@ -108,27 +118,54 @@ online.setProfile(state.profile);
 const p2p = new P2PRoomClient((msg) => handleServerMessage(msg));
 p2p.setProfile(state.profile);
 
-const recorder = new GameplayRecorder({
-  onStateChange: (recording, elapsedSec) => {
-    state.isRecording = recording;
-    state.recordSeconds = elapsedSec;
-    const btn = root.querySelector<HTMLButtonElement>('#btn-record');
-    if (btn) {
-      btn.classList.toggle('recording', recording);
-      btn.title = recording ? 'Stop recording' : 'Record gameplay';
-      btn.innerHTML = recording
-        ? `<span class="rec-dot"></span><span class="rec-time">${formatClock(elapsedSec * 1000)}</span>`
-        : '<span class="rec-idle-dot"></span>';
-    }
-  },
-  onError: (msg) => {
-    playErrorSound();
-    showToast(msg);
-  },
-  onSaved: () => {
-    showToast('Recording saved!');
-  },
-});
+let activeMoveLog: RecordedStep[] = [];
+let lastLoggedMoveCount = 0;
+
+function resetMoveLog(): void {
+  activeMoveLog = [];
+  lastLoggedMoveCount = 0;
+  state.isRecording = false;
+}
+
+function buildReplayTitle(): string {
+  const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
+  const opp =
+    state.matchedOpponent?.name ||
+    (state.room?.seats.find((s) => s.seat !== mySeat)?.name ?? null) ||
+    (state.botCount > 1 ? `${state.botCount} Bots` : 'Bot');
+  if (state.game.winner !== null) {
+    return `vs ${opp} (${state.game.winner === mySeat ? 'Won' : 'Lost'})`;
+  }
+  return `vs ${opp}`;
+}
+
+function saveCurrentReplay(silent = false): SavedReplay | null {
+  if (activeMoveLog.length === 0) {
+    if (!silent) showToast('No moves yet to save');
+    return null;
+  }
+  const replay: SavedReplay = {
+    id: `rep_${Date.now()}`,
+    title: buildReplayTitle(),
+    createdAt: Date.now(),
+    playerCount: state.game.pawns.length,
+    mySeat: state.mode === 'online' ? (state.mySeat ?? 0) : 0,
+    winner: state.game.winner,
+    steps: activeMoveLog.map((s) => ({ player: s.player, action: { ...s.action } })),
+  };
+  state.savedReplays = saveReplayLocal(replay);
+  state.isRecording = false;
+  if (!silent) showToast(`Saved ${replay.steps.length} moves locally!`);
+  return replay;
+}
+
+function openReplayViewer(replay: SavedReplay): void {
+  state.activeReplay = replay;
+  state.replayIndex = 0;
+  state.modal = 'none';
+  state.screen = 'replay';
+  render();
+}
 
 const wallDrag = new WallDragController(
   root,
@@ -305,7 +342,19 @@ function clearChat(): void {
 }
 
 function playFeedback(prev: GameState | null, next: GameState): void {
+  if (next.moveCount === 0) {
+    activeMoveLog = [];
+    lastLoggedMoveCount = 0;
+  } else if (next.lastAction && next.moveCount > lastLoggedMoveCount) {
+    lastLoggedMoveCount = next.moveCount;
+    const { player, ...action } = next.lastAction;
+    activeMoveLog.push({ player, action });
+  }
   if (next.winner !== null && (!prev || prev.winner === null)) {
+    if (state.isRecording && activeMoveLog.length > 0) {
+      saveCurrentReplay(true);
+      showToast(`Game saved (${activeMoveLog.length} moves)!`);
+    }
     const gamesCount = incrementGamesFinished();
     pendingPostGamePopup = resolvePostGamePopup(state.isInstalled, gamesCount);
     const mySeat = state.mode === 'online' ? state.mySeat : 0;
@@ -672,7 +721,10 @@ function startBotGame(): void {
 }
 
 function leaveToHome(): void {
-  if (recorder.isRecording) recorder.stop();
+  if (state.isRecording && activeMoveLog.length > 0) {
+    saveCurrentReplay(false);
+  }
+  resetMoveLog();
   clearMatchTimer();
   clearAiTimer();
   clearReplyTimer();
@@ -846,7 +898,9 @@ function render(): void {
       ? renderHomeScreen(state)
       : state.screen === 'lobby'
         ? renderLobbyScreen(state)
-        : renderGameScreen(state, isMyTurn());
+        : state.screen === 'replay'
+          ? renderReplayScreen(state)
+          : renderGameScreen(state, isMyTurn());
 
   root.innerHTML = screenHtml + renderModal(state);
   if (modalJustOpened) {
@@ -914,6 +968,11 @@ function bindEvents(): void {
   root.querySelector('#home-install')?.addEventListener('click', () => {
     void triggerInstallAction();
   });
+  root.querySelector('#home-replays')?.addEventListener('click', () => {
+    state.savedReplays = loadSavedReplays();
+    state.modal = 'replays';
+    render();
+  });
   root.querySelector('#home-leaderboard')?.addEventListener('click', () => {
     state.modal = 'leaderboard';
     fetchLiveLeaderboard();
@@ -956,7 +1015,13 @@ function bindEvents(): void {
     render();
   });
   root.querySelector('#btn-record')?.addEventListener('click', () => {
-    void recorder.toggle();
+    if (state.isRecording) {
+      saveCurrentReplay(false);
+    } else {
+      state.isRecording = true;
+      showToast('Recording moves… tap again to save');
+    }
+    render();
   });
   root.querySelector('#btn-hint')?.addEventListener('click', () => {
     state.showHint = !state.showHint;
@@ -1124,6 +1189,81 @@ function bindEvents(): void {
     }
   });
 
+  // Replay Viewer controls
+  const exitReplay = () => {
+    state.activeReplay = null;
+    state.replayIndex = 0;
+    state.screen = 'home';
+    state.modal = 'none';
+    render();
+  };
+  root.querySelector('#replay-back')?.addEventListener('click', exitReplay);
+  root.querySelector('#replay-exit')?.addEventListener('click', exitReplay);
+  root.querySelector('#replay-prev')?.addEventListener('click', () => {
+    if (state.replayIndex > 0) {
+      state.replayIndex -= 1;
+      render();
+    }
+  });
+  root.querySelector('#replay-next')?.addEventListener('click', () => {
+    const total = state.activeReplay?.steps.length ?? 0;
+    if (state.replayIndex < total) {
+      state.replayIndex += 1;
+      render();
+    }
+  });
+  root.querySelector('#replay-share')?.addEventListener('click', () => {
+    if (!state.activeReplay) return;
+    void shareLink(
+      `Blockthem Replay — ${state.activeReplay.title}`,
+      `Watch this ${state.activeReplay.steps.length}-move game step by step!`,
+      buildReplayShareUrl(state.activeReplay),
+    );
+  });
+  root.querySelector('#replay-export')?.addEventListener('click', () => {
+    if (!state.activeReplay) return;
+    const blob = new Blob([exportReplayJson(state.activeReplay)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${state.activeReplay.id}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+    showToast('Downloaded JSON!');
+  });
+
+  // Saved Games (Replays) Modal
+  root.querySelectorAll<HTMLButtonElement>('[data-replay-open]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.replayOpen;
+      const found = state.savedReplays.find((r) => r.id === id);
+      if (found) openReplayViewer(found);
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-replay-share]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.replayShare;
+      const found = state.savedReplays.find((r) => r.id === id);
+      if (!found) return;
+      void shareLink(
+        `Blockthem Replay — ${found.title}`,
+        `Watch this ${found.steps.length}-move game step by step!`,
+        buildReplayShareUrl(found),
+      );
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-replay-delete]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.replayDelete;
+      if (!id) return;
+      state.savedReplays = deleteReplayLocal(id);
+      showToast('Deleted saved game');
+      render();
+    });
+  });
+
   // Leaderboard Modal
   root.querySelector('#lb-refresh')?.addEventListener('click', fetchLiveLeaderboard);
 
@@ -1220,8 +1360,16 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
-const hasRoomDeepLink = new URLSearchParams(window.location.search).has('room');
-if (!state.isInstalled && !hasRoomDeepLink) {
+const urlParams = new URLSearchParams(window.location.search);
+const hasRoomDeepLink = urlParams.has('room');
+const replayParam = urlParams.get('replay');
+const sharedReplay = replayParam ? decodeReplayParam(replayParam) : null;
+if (sharedReplay) {
+  state.activeReplay = sharedReplay;
+  state.replayIndex = 0;
+  state.screen = 'replay';
+  state.modal = 'none';
+} else if (!state.isInstalled && !hasRoomDeepLink) {
   state.modal = 'install';
 }
 

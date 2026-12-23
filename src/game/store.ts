@@ -1,6 +1,7 @@
 import { TURN_CLOCK_MS } from './constants';
 import { createInitialState } from './engine';
 import type { ConnectionStatus } from './network';
+import { loadSavedReplays, type SavedReplay } from './replays';
 import { setMuted } from './sound';
 import { loadProfile, loadSettings } from './storage';
 import type {
@@ -13,7 +14,7 @@ import type {
   RoomSnapshot,
 } from './types';
 
-export type Screen = 'home' | 'game' | 'lobby';
+export type Screen = 'home' | 'game' | 'lobby' | 'replay';
 
 export type Modal =
   | 'none'
@@ -26,6 +27,7 @@ export type Modal =
   | 'install'
   | 'invite'
   | 'resign'
+  | 'replays'
   | 'ad';
 
 export interface MatchedOpponent {
@@ -66,6 +68,9 @@ export interface AppState {
   canNativeInstall: boolean;
   isRecording: boolean;
   recordSeconds: number;
+  savedReplays: SavedReplay[];
+  activeReplay: SavedReplay | null;
+  replayIndex: number;
   toastText: string;
   toastVisible: boolean;
 }
@@ -107,6 +112,9 @@ export function createAppState(): AppState {
     canNativeInstall: false,
     isRecording: false,
     recordSeconds: 0,
+    savedReplays: loadSavedReplays(),
+    activeReplay: null,
+    replayIndex: 0,
     toastText: '',
     toastVisible: false,
   };

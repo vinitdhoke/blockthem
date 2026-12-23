@@ -19,6 +19,7 @@ export function renderHomeScreen(state: AppState): string {
         <span class="rating-pill" style="background: ${lvl.color};">${state.profile.rating}</span>
       </button>
       <div class="top-actions">
+        <button class="icon-btn" id="home-replays" title="Saved Games" aria-label="Saved Games">🎞️</button>
         <button class="icon-btn" id="home-leaderboard" title="Leaderboard" aria-label="Leaderboard">🏆</button>
         <button class="icon-btn" id="home-settings" title="Settings" aria-label="Settings">⚙️</button>
       </div>
