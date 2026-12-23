@@ -64,6 +64,8 @@ export interface AppState {
   unreadChat: boolean;
   isInstalled: boolean;
   canNativeInstall: boolean;
+  isRecording: boolean;
+  recordSeconds: number;
   toastText: string;
   toastVisible: boolean;
 }
@@ -103,6 +105,8 @@ export function createAppState(): AppState {
       (window.matchMedia('(display-mode: standalone)').matches ||
         (window.navigator as unknown as { standalone?: boolean }).standalone === true),
     canNativeInstall: false,
+    isRecording: false,
+    recordSeconds: 0,
     toastText: '',
     toastVisible: false,
   };

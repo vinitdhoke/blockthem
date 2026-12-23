@@ -10,6 +10,7 @@ import {
   PLAYER_LIGHTS,
   PLAYER_SOFTS,
   STEP,
+  getPawnPieceIcon,
 } from '../game/constants';
 import { BOARD_SIZE, findShortestPath, getLegalMoves, getPlayerCount } from '../game/engine';
 import type { AppState } from '../game/store';
@@ -158,7 +159,7 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
     );
   }
 
-  // Placed walls
+  // Placed walls — colored by the player who placed each wall
   for (const w of game.walls) {
     const rect = wallRect(w.row, w.col, w.orientation, flipped);
     const isLast =
@@ -166,14 +167,19 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
       game.lastAction.row === w.row &&
       game.lastAction.col === w.col &&
       game.lastAction.orientation === w.orientation;
-    const fill = isLast ? (LAST_WALL_TINTS[w.owner] ?? 'var(--walnut)') : 'var(--walnut)';
+    const ownerColor = PLAYER_COLORS[w.owner] ?? 'var(--walnut)';
+    const ownerDark = LAST_WALL_TINTS[w.owner] ?? '#3b2416';
     parts.push(`<g class="wall-placed${isLast ? ' wall-new' : ''}">
-      <rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" rx="4" fill="${fill}" />
-      <rect x="${rect.x + 2}" y="${rect.y + 1.5}" width="${Math.max(4, rect.width - 4)}" height="${Math.max(2, rect.height / 3)}" rx="2" fill="rgba(255,255,255,0.16)" />
+      <rect x="${rect.x}" y="${rect.y + 1.5}" width="${rect.width}" height="${rect.height}" rx="4" fill="${ownerDark}" />
+      <rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${Math.max(4, rect.height - 1.5)}" rx="4" fill="${ownerColor}" stroke="${ownerDark}" stroke-width="${isLast ? '1.6' : '0.8'}" />
+      <rect x="${rect.x + 2}" y="${rect.y + 1.2}" width="${Math.max(4, rect.width - 4)}" height="${Math.max(2, rect.height / 3.4)}" rx="2" fill="rgba(255,255,255,0.28)" />
     </g>`);
   }
 
   // Pawns
+  const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
+  const myPieceIcon = getPawnPieceIcon(state.profile.piece);
+
   for (let i = 0; i < pCount; i++) {
     const player = i as PlayerId;
     if (elim.includes(player)) continue;
@@ -184,13 +190,18 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
     const color = PLAYER_COLORS[player];
     const rim = PLAYER_LIGHTS[player];
     const isTurn = game.winner === null && game.turn === player;
+    const pieceIcon = player === mySeat ? myPieceIcon : '';
 
     parts.push(`<g class="pawn-group" style="transform: translate(${cx}px, ${cy}px);">
       ${isTurn ? `<circle r="21" fill="none" stroke="${color}" stroke-width="2.5" opacity="0.52" />` : ''}
       <circle cy="2.5" r="16.5" fill="rgba(44,30,16,0.28)" />
       <circle r="16.5" fill="${color}" stroke="#fbf8f3" stroke-width="2.5" />
       <circle cy="-1.5" r="10.5" fill="none" stroke="${rim}" stroke-width="1.8" opacity="0.65" />
-      <circle cx="-4.5" cy="-5" r="3" fill="rgba(255,255,255,0.35)" />
+      ${
+        pieceIcon
+          ? `<text x="0" y="6.5" text-anchor="middle" font-size="18" class="pawn-piece-icon" pointer-events="none">${pieceIcon}</text>`
+          : `<circle cx="-4.5" cy="-5" r="3" fill="rgba(255,255,255,0.35)" />`
+      }
     </g>`);
   }
 

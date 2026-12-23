@@ -1,5 +1,5 @@
 import { ADSTERRA_CONFIG } from '../game/ads';
-import { AVATAR_BG, AVATARS, MAX_CHAT_LEN, QUICK_CHATS } from '../game/constants';
+import { AVATAR_BG, AVATARS, MAX_CHAT_LEN, PAWN_PIECES, QUICK_CHATS } from '../game/constants';
 import { getLevelForRating } from '../game/rating';
 import { isIOSDevice } from '../game/prompts';
 import { isMuted } from '../game/sound';
@@ -141,6 +141,16 @@ function renderProfileModal(state: AppState): string {
           ${AVATARS.map(
             (a) =>
               `<button class="avatar-btn${state.profile.avatar === a ? ' active' : ''}" data-avatar="${a}" style="background:${AVATAR_BG[a] ?? '#FFE3CC'};">${a}</button>`,
+          ).join('')}
+        </div>
+        <span class="section-label">Pick Game Piece</span>
+        <div class="piece-grid">
+          ${PAWN_PIECES.map(
+            (p) =>
+              `<button class="piece-btn${(state.profile.piece || 'disc') === p.id ? ' active' : ''}" data-piece="${p.id}" title="${p.label}">
+                <span class="piece-disc">${p.icon ? p.icon : '<span class="piece-gloss"></span>'}</span>
+                <span class="piece-label">${p.label}</span>
+              </button>`,
           ).join('')}
         </div>
         <button class="btn btn-green home-btn-lg" id="profile-save">Save! ✨</button>

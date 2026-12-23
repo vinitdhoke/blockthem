@@ -43,7 +43,8 @@ import {
   playWinSound,
   setMuted,
 } from './game/sound';
-import { saveProfile } from './game/storage';
+import { savePawnPiece, saveProfile } from './game/storage';
+import { GameplayRecorder } from './game/recorder';
 import { createAppState, formatClock } from './game/store';
 import type {
   AIDifficulty,
@@ -106,6 +107,28 @@ online.setProfile(state.profile);
 
 const p2p = new P2PRoomClient((msg) => handleServerMessage(msg));
 p2p.setProfile(state.profile);
+
+const recorder = new GameplayRecorder({
+  onStateChange: (recording, elapsedSec) => {
+    state.isRecording = recording;
+    state.recordSeconds = elapsedSec;
+    const btn = root.querySelector<HTMLButtonElement>('#btn-record');
+    if (btn) {
+      btn.classList.toggle('recording', recording);
+      btn.title = recording ? 'Stop recording' : 'Record gameplay';
+      btn.innerHTML = recording
+        ? `<span class="rec-dot"></span><span class="rec-time">${formatClock(elapsedSec * 1000)}</span>`
+        : '<span class="rec-idle-dot"></span>';
+    }
+  },
+  onError: (msg) => {
+    playErrorSound();
+    showToast(msg);
+  },
+  onSaved: () => {
+    showToast('Recording saved!');
+  },
+});
 
 const wallDrag = new WallDragController(
   root,
@@ -649,6 +672,7 @@ function startBotGame(): void {
 }
 
 function leaveToHome(): void {
+  if (recorder.isRecording) recorder.stop();
   clearMatchTimer();
   clearAiTimer();
   clearReplyTimer();
@@ -931,6 +955,9 @@ function bindEvents(): void {
     state.modal = 'chat';
     render();
   });
+  root.querySelector('#btn-record')?.addEventListener('click', () => {
+    void recorder.toggle();
+  });
   root.querySelector('#btn-hint')?.addEventListener('click', () => {
     state.showHint = !state.showHint;
     persistSettings();
@@ -1118,9 +1145,20 @@ function bindEvents(): void {
       }
     });
   });
+  root.querySelectorAll<HTMLButtonElement>('[data-piece]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextPiece = btn.dataset.piece || 'disc';
+      state.profile.piece = nextPiece;
+      savePawnPiece(nextPiece);
+      root.querySelectorAll<HTMLButtonElement>('[data-piece]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+    });
+  });
   root.querySelector('#profile-save')?.addEventListener('click', async () => {
     const name = (profileNameInput?.value || state.profile.name || '').trim().slice(0, 20) || 'Player';
     state.profile.name = name;
+    savePawnPiece(state.profile.piece || 'disc');
     saveProfile(state.profile);
     online.setProfile(state.profile);
     state.modal = 'none';

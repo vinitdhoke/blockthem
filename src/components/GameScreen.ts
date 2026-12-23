@@ -137,6 +137,9 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
               </button>`
             : ''
         }
+        <button class="icon-btn${state.isRecording ? ' recording' : ''}" id="btn-record" title="${state.isRecording ? 'Stop recording' : 'Record gameplay'}" aria-label="Record gameplay">
+          ${state.isRecording ? `<span class="rec-dot"></span><span class="rec-time">${formatClock(state.recordSeconds * 1000)}</span>` : '<span class="rec-idle-dot"></span>'}
+        </button>
         <button class="icon-btn${state.showHint ? ' active' : ''}" id="btn-hint" title="Hint" aria-label="Toggle hint">
           💡
         </button>

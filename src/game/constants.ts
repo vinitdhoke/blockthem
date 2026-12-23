@@ -22,6 +22,32 @@ export const QUICK_CHATS = [
 
 export const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐙', '🦄', '🐯', '🐨', '🐧', '🦋', '🐲', '🦉'] as const;
 
+export interface PawnPieceOption {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+export const PAWN_PIECES: PawnPieceOption[] = [
+  { id: 'disc', label: 'Classic', icon: '' },
+  { id: 'crown', label: 'Crown', icon: '👑' },
+  { id: 'knight', label: 'Knight', icon: '♞' },
+  { id: 'rocket', label: 'Rocket', icon: '🚀' },
+  { id: 'gem', label: 'Gem', icon: '💎' },
+  { id: 'bolt', label: 'Bolt', icon: '⚡' },
+  { id: 'shield', label: 'Shield', icon: '🛡️' },
+  { id: 'star', label: 'Star', icon: '⭐' },
+  { id: 'flame', label: 'Flame', icon: '🔥' },
+  { id: 'skull', label: 'Skull', icon: '💀' },
+  { id: 'alien', label: 'Alien', icon: '👾' },
+  { id: 'dart', label: 'Target', icon: '🎯' },
+];
+
+export function getPawnPieceIcon(pieceId?: string): string {
+  if (!pieceId || pieceId === 'disc') return '';
+  return PAWN_PIECES.find((p) => p.id === pieceId)?.icon ?? '';
+}
+
 export const AVATAR_BG: Record<string, string> = {
   '🦊': '#FFE3CC',
   '🐼': '#E9ECF2',

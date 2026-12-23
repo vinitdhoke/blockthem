@@ -1,7 +1,24 @@
 import type { AIDifficulty, PlayerProfile } from './types';
 
 const UID_KEY = 'blockthem_uid';
+const PIECE_KEY = 'blockthem_piece_v1';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
+
+export function loadPawnPiece(): string {
+  try {
+    return localStorage.getItem(PIECE_KEY) || 'disc';
+  } catch {
+    return 'disc';
+  }
+}
+
+export function savePawnPiece(pieceId: string): void {
+  try {
+    localStorage.setItem(PIECE_KEY, pieceId);
+  } catch {
+    // ignore
+  }
+}
 
 export interface UserSettings {
   muted: boolean;
@@ -69,6 +86,7 @@ export function createDefaultProfile(playerId = getOrCreateUserId()): PlayerProf
     name: `Player ${playerId.slice(-4).toUpperCase()}`,
     avatar: '🦊',
     rating: 600,
+    piece: loadPawnPiece(),
   };
 }
 

@@ -47,6 +47,7 @@ export interface PlayerProfile {
   name: string;
   avatar: string;
   rating: number;
+  piece?: string;
 }
 
 export interface LeaderboardEntry {
