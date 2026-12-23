@@ -29,6 +29,7 @@ import {
   validateWall,
 } from './game/engine';
 import { OnlineClient } from './game/network';
+import { P2PRoomClient } from './game/p2pRoom';
 import { pickRandomRealOpponent } from './game/names';
 import { incrementGamesFinished, resolvePostGamePopup } from './game/prompts';
 import { computeEloUpdate, pickMatchedDifficulty, pickMatchedRating } from './game/rating';
@@ -96,10 +97,15 @@ const FRIENDLY_REPLIES = [
   'Ooh smart!',
 ];
 
+let usingP2P = false;
+
 const online = new OnlineClient(handleServerMessage, (status) => {
   state.connStatus = status;
 });
 online.setProfile(state.profile);
+
+const p2p = new P2PRoomClient((msg) => handleServerMessage(msg));
+p2p.setProfile(state.profile);
 
 const wallDrag = new WallDragController(
   root,
@@ -416,9 +422,17 @@ async function checkRoomDeepLink(): Promise<void> {
     // Remove ?room= from address bar cleanly so refresh doesn't re-trigger join
     const cleanUrl = `${window.location.pathname}${window.location.hash}`;
     window.history.replaceState({}, '', cleanUrl);
-    await online.connect();
-    online.joinRoom(code);
+    try {
+      usingP2P = false;
+      await online.connect();
+      online.joinRoom(code);
+    } catch {
+      usingP2P = true;
+      p2p.setProfile(state.profile);
+      await p2p.joinRoom(code);
+    }
   } catch {
+    usingP2P = false;
     playErrorSound();
     showToast('Could not join room');
   }
@@ -640,7 +654,11 @@ function leaveToHome(): void {
   clearReplyTimer();
   wallDrag.cancel();
   clearChat();
-  if (state.mode === 'online' && !state.matchedOpponent) online.leaveRoom();
+  if (state.mode === 'online' && !state.matchedOpponent) {
+    if (usingP2P) p2p.leaveRoom();
+    else online.leaveRoom();
+  }
+  usingP2P = false;
   state.room = null;
   state.matchedOpponent = null;
   state.lastRatingDelta = null;
@@ -665,7 +683,8 @@ function executeAction(action: GameAction): void {
         return;
       }
     }
-    online.sendAction(action);
+    if (usingP2P) p2p.sendAction(action);
+    else online.sendAction(action);
     return;
   }
 
@@ -694,7 +713,8 @@ function executeAction(action: GameAction): void {
 function handleResign(): void {
   if (state.game.winner !== null) return;
   if (state.mode === 'online' && !state.matchedOpponent) {
-    online.resign();
+    if (usingP2P) p2p.resign();
+    else online.resign();
     return;
   }
   clearAiTimer();
@@ -717,7 +737,8 @@ function sendChatText(raw: string): void {
   state.chatDraft = '';
 
   if (state.mode === 'online' && !state.matchedOpponent) {
-    online.sendChat(text);
+    if (usingP2P) p2p.sendChat(text);
+    else online.sendChat(text);
     return;
   }
 
@@ -897,7 +918,10 @@ function bindEvents(): void {
     if (state.queued) online.cancelQueue();
     leaveToHome();
   });
-  root.querySelector('#lobby-start')?.addEventListener('click', () => online.startRoom());
+  root.querySelector('#lobby-start')?.addEventListener('click', () => {
+    if (usingP2P) p2p.startRoom();
+    else online.startRoom();
+  });
 
   // Game Header
   root.querySelector('#btn-home')?.addEventListener('click', leaveToHome);
@@ -1025,13 +1049,20 @@ function bindEvents(): void {
   // Personal Room Modal
   root.querySelector('#personal-create')?.addEventListener('click', async () => {
     try {
+      usingP2P = false;
       await online.connect();
       online.createRoom();
     } catch {
-      playErrorSound();
-      state.modal = 'none';
-      showToast('Rooms busy — starting Play Online!');
-      launchSeamlessMatchedGame();
+      try {
+        usingP2P = true;
+        p2p.setProfile(state.profile);
+        showToast('Creating P2P room…');
+        await p2p.createRoom();
+      } catch {
+        usingP2P = false;
+        playErrorSound();
+        showToast('Could not create room');
+      }
     }
   });
   const codeInput = root.querySelector<HTMLInputElement>('#input-room-code');
@@ -1049,11 +1080,20 @@ function bindEvents(): void {
       return;
     }
     try {
+      usingP2P = false;
       await online.connect();
       online.joinRoom(code);
     } catch {
-      playErrorSound();
-      showToast('Rooms are busy — try Play Online!');
+      try {
+        usingP2P = true;
+        p2p.setProfile(state.profile);
+        showToast('Joining P2P room…');
+        await p2p.joinRoom(code);
+      } catch {
+        usingP2P = false;
+        playErrorSound();
+        showToast('Room not found');
+      }
     }
   });
 
@@ -1093,6 +1133,7 @@ function bindEvents(): void {
     });
     if (updated) {
       applyServerUser(updated);
+      p2p.setProfile(state.profile);
       showToast('Profile saved');
       render();
     } else {
