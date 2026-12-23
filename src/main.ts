@@ -1142,10 +1142,10 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 render();
 void hydrateUserFromServer();
 
-// Keep active presence updated every 60s while tab is visible
+// Keep active presence updated every 5 min while tab is visible (protects free-tier quotas)
 window.setInterval(() => {
   if (document.visibilityState === 'visible') {
     void sendPresenceHeartbeat(state.profile.playerId);
   }
-}, 60_000);
+}, 5 * 60_000);
 void checkRoomDeepLink();

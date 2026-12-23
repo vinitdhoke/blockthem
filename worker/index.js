@@ -96,88 +96,97 @@ export class BlockthemHub extends DurableObject {
     this.rooms = new Map();
     this.matchQueue = [];
     this.clients = new Map();
+    this.activePresence = new Map(); // in-memory active users (avoids SQLite write quota spikes)
+    this.dailyVisitsMem = new Map(); // day -> Map<playerId, number>
+    this.leaderboardCache = null;
+    this.sqlAvailable = true;
     this.tickTimer = null;
 
     ctx.blockConcurrencyWhile(async () => {
-      this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS leaderboard (
-          player_id TEXT PRIMARY KEY,
-          name TEXT NOT NULL,
-          avatar TEXT NOT NULL,
-          rating INTEGER NOT NULL DEFAULT 600,
-          wins INTEGER NOT NULL DEFAULT 0,
-          losses INTEGER NOT NULL DEFAULT 0,
-          games INTEGER NOT NULL DEFAULT 0,
-          updated_at INTEGER NOT NULL
-        )
-      `);
       try {
-        this.ctx.storage.sql.exec(`ALTER TABLE leaderboard ADD COLUMN rating INTEGER NOT NULL DEFAULT 600`);
-      } catch {
-        // column already exists
-      }
-      this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS users (
-          player_id TEXT PRIMARY KEY,
-          name TEXT NOT NULL,
-          avatar TEXT NOT NULL,
-          rating INTEGER NOT NULL DEFAULT 600,
-          wins INTEGER NOT NULL DEFAULT 0,
-          losses INTEGER NOT NULL DEFAULT 0,
-          games INTEGER NOT NULL DEFAULT 0,
-          sound_muted INTEGER NOT NULL DEFAULT 0,
-          show_hint INTEGER NOT NULL DEFAULT 0,
-          difficulty TEXT NOT NULL DEFAULT 'medium',
-          created_at INTEGER NOT NULL,
-          updated_at INTEGER NOT NULL
-        )
-      `);
-      this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS admins (
-          username TEXT PRIMARY KEY,
-          password_hash TEXT NOT NULL,
-          salt TEXT NOT NULL,
-          created_at INTEGER NOT NULL
-        )
-      `);
-      this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS admin_sessions (
-          token TEXT PRIMARY KEY,
-          username TEXT NOT NULL,
-          expires_at INTEGER NOT NULL
-        )
-      `);
-      this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS daily_visits (
-          day TEXT NOT NULL,
-          player_id TEXT NOT NULL,
-          first_seen_at INTEGER NOT NULL,
-          last_seen_at INTEGER NOT NULL,
-          visits INTEGER NOT NULL DEFAULT 1,
-          PRIMARY KEY (day, player_id)
-        )
-      `);
-      this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS active_presence (
-          player_id TEXT PRIMARY KEY,
-          last_seen_at INTEGER NOT NULL
-        )
-      `);
+        this.ctx.storage.sql.exec(`
+          CREATE TABLE IF NOT EXISTS leaderboard (
+            player_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            avatar TEXT NOT NULL,
+            rating INTEGER NOT NULL DEFAULT 600,
+            wins INTEGER NOT NULL DEFAULT 0,
+            losses INTEGER NOT NULL DEFAULT 0,
+            games INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL
+          )
+        `);
+        try {
+          this.ctx.storage.sql.exec(`ALTER TABLE leaderboard ADD COLUMN rating INTEGER NOT NULL DEFAULT 600`);
+        } catch {
+          // column already exists
+        }
+        this.ctx.storage.sql.exec(`
+          CREATE TABLE IF NOT EXISTS users (
+            player_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            avatar TEXT NOT NULL,
+            rating INTEGER NOT NULL DEFAULT 600,
+            wins INTEGER NOT NULL DEFAULT 0,
+            losses INTEGER NOT NULL DEFAULT 0,
+            games INTEGER NOT NULL DEFAULT 0,
+            sound_muted INTEGER NOT NULL DEFAULT 0,
+            show_hint INTEGER NOT NULL DEFAULT 0,
+            difficulty TEXT NOT NULL DEFAULT 'medium',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          )
+        `);
+        this.ctx.storage.sql.exec(`
+          CREATE TABLE IF NOT EXISTS admins (
+            username TEXT PRIMARY KEY,
+            password_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+          )
+        `);
+        this.ctx.storage.sql.exec(`
+          CREATE TABLE IF NOT EXISTS admin_sessions (
+            token TEXT PRIMARY KEY,
+            username TEXT NOT NULL,
+            expires_at INTEGER NOT NULL
+          )
+        `);
+        this.ctx.storage.sql.exec(`
+          CREATE TABLE IF NOT EXISTS daily_visits (
+            day TEXT NOT NULL,
+            player_id TEXT NOT NULL,
+            first_seen_at INTEGER NOT NULL,
+            last_seen_at INTEGER NOT NULL,
+            visits INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY (day, player_id)
+          )
+        `);
+        this.ctx.storage.sql.exec(`
+          CREATE TABLE IF NOT EXISTS active_presence (
+            player_id TEXT PRIMARY KEY,
+            last_seen_at INTEGER NOT NULL
+          )
+        `);
 
-      // Direct DB seed for admin account (salted SHA-256 hash)
-      const existingAdmin = this.ctx.storage.sql
-        .exec(`SELECT username FROM admins WHERE username = ?`, 'bintoo')
-        .toArray()[0];
-      if (!existingAdmin) {
-        const salt = 'blockthem_admin_salt_v1';
-        const hash = await sha256Hex(`${salt}:Bintoo@1996`);
-        this.ctx.storage.sql.exec(
-          `INSERT OR IGNORE INTO admins (username, password_hash, salt, created_at) VALUES (?, ?, ?, ?)`,
-          'bintoo',
-          hash,
-          salt,
-          Date.now(),
-        );
+        // Direct DB seed for admin account (salted SHA-256 hash)
+        const existingAdmin = this.ctx.storage.sql
+          .exec(`SELECT username FROM admins WHERE username = ?`, 'bintoo')
+          .toArray()[0];
+        if (!existingAdmin) {
+          const salt = 'blockthem_admin_salt_v1';
+          const hash = await sha256Hex(`${salt}:Bintoo@1996`);
+          this.ctx.storage.sql.exec(
+            `INSERT OR IGNORE INTO admins (username, password_hash, salt, created_at) VALUES (?, ?, ?, ?)`,
+            'bintoo',
+            hash,
+            salt,
+            Date.now(),
+          );
+        }
+      } catch {
+        // Keep real-time WebSocket rooms working in memory even if SQLite free-tier quota is reached
+        this.sqlAvailable = false;
       }
     });
   }
@@ -188,27 +197,33 @@ export class BlockthemHub extends DurableObject {
     const now = Date.now();
     const day = utcDayKey(now);
 
-    this.ctx.storage.sql.exec(
-      `INSERT INTO active_presence (player_id, last_seen_at)
-       VALUES (?, ?)
-       ON CONFLICT(player_id) DO UPDATE SET last_seen_at = excluded.last_seen_at`,
-      cleanId,
-      now,
-    );
+    // Track in memory first (0 SQLite writes on heartbeats)
+    this.activePresence.set(cleanId, now);
+    let dayMap = this.dailyVisitsMem.get(day);
+    if (!dayMap) {
+      dayMap = new Map();
+      this.dailyVisitsMem.set(day, dayMap);
+    }
+    dayMap.set(cleanId, (dayMap.get(cleanId) ?? 0) + (incrementVisits ? 1 : 0));
 
-    const visitInc = incrementVisits ? 1 : 0;
-    this.ctx.storage.sql.exec(
-      `INSERT INTO daily_visits (day, player_id, first_seen_at, last_seen_at, visits)
-       VALUES (?, ?, ?, ?, 1)
-       ON CONFLICT(day, player_id) DO UPDATE SET
-         last_seen_at = excluded.last_seen_at,
-         visits = daily_visits.visits + ?`,
-      day,
-      cleanId,
-      now,
-      now,
-      visitInc,
-    );
+    // Only persist new day visits to SQLite once per user per day (saves ~99% of writes)
+    if (this.sqlAvailable && incrementVisits && dayMap.get(cleanId) === 1) {
+      try {
+        this.ctx.storage.sql.exec(
+          `INSERT INTO daily_visits (day, player_id, first_seen_at, last_seen_at, visits)
+           VALUES (?, ?, ?, ?, 1)
+           ON CONFLICT(day, player_id) DO UPDATE SET
+             last_seen_at = excluded.last_seen_at,
+             visits = daily_visits.visits + 1`,
+          day,
+          cleanId,
+          now,
+          now,
+        );
+      } catch {
+        this.sqlAvailable = false;
+      }
+    }
   }
 
   verifyAdminSession(request) {
@@ -232,61 +247,91 @@ export class BlockthemHub extends DurableObject {
     const activeCutoff = now - ACTIVE_WINDOW_MS;
     const today = utcDayKey(now);
 
-    const activeRow = this.ctx.storage.sql
-      .exec(`SELECT COUNT(*) AS cnt FROM active_presence WHERE last_seen_at >= ?`, activeCutoff)
-      .toArray()[0];
-    const totalUsersRow = this.ctx.storage.sql
-      .exec(`SELECT COUNT(*) AS cnt FROM users`)
-      .toArray()[0];
-    const totalGamesRow = this.ctx.storage.sql
-      .exec(`SELECT COALESCE(SUM(games), 0) AS total FROM users`)
-      .toArray()[0];
-    const todayRow = this.ctx.storage.sql
-      .exec(`SELECT COUNT(*) AS cnt FROM daily_visits WHERE day = ?`, today)
-      .toArray()[0];
+    let memActive = 0;
+    for (const ts of this.activePresence.values()) {
+      if (ts >= activeCutoff) memActive++;
+    }
+    const todayMem = this.dailyVisitsMem.get(today)?.size ?? 0;
 
-    const dailyVisits = this.ctx.storage.sql
-      .exec(
-        `SELECT day, COUNT(*) AS uniqueUsers, COALESCE(SUM(visits), 0) AS totalVisits
-         FROM daily_visits
-         GROUP BY day
-         ORDER BY day DESC
-         LIMIT 30`,
-      )
-      .toArray();
+    if (!this.sqlAvailable) {
+      return {
+        activeUsers: Math.max(memActive, this.clients.size),
+        liveSockets: this.clients.size,
+        liveRooms: this.rooms.size,
+        queuedPlayers: this.matchQueue.length,
+        todayVisits: todayMem,
+        totalUsers: this.activePresence.size,
+        totalGames: 0,
+        dailyVisits: todayMem ? [{ day: today, uniqueUsers: todayMem, totalVisits: todayMem }] : [],
+        recentUsers: [],
+      };
+    }
 
-    const recentUsers = this.ctx.storage.sql
-      .exec(
-        `SELECT u.player_id, u.name, u.avatar, u.rating, u.wins, u.losses, u.games,
-                COALESCE(p.last_seen_at, u.updated_at) AS last_seen_at
-         FROM users u
-         LEFT JOIN active_presence p ON p.player_id = u.player_id
-         ORDER BY last_seen_at DESC
-         LIMIT 25`,
-      )
-      .toArray()
-      .map((r) => ({
-        playerId: r.player_id,
-        name: r.name,
-        avatar: r.avatar,
-        rating: r.rating ?? 600,
-        wins: r.wins ?? 0,
-        losses: r.losses ?? 0,
-        games: r.games ?? 0,
-        lastSeenAt: r.last_seen_at,
-      }));
+    try {
+      const totalUsersRow = this.ctx.storage.sql
+        .exec(`SELECT COUNT(*) AS cnt FROM users`)
+        .toArray()[0];
+      const totalGamesRow = this.ctx.storage.sql
+        .exec(`SELECT COALESCE(SUM(games), 0) AS total FROM users`)
+        .toArray()[0];
+      const todayRow = this.ctx.storage.sql
+        .exec(`SELECT COUNT(*) AS cnt FROM daily_visits WHERE day = ?`, today)
+        .toArray()[0];
 
-    return {
-      activeUsers: Math.max(activeRow?.cnt ?? 0, this.clients.size),
-      liveSockets: this.clients.size,
-      liveRooms: this.rooms.size,
-      queuedPlayers: this.matchQueue.length,
-      todayVisits: todayRow?.cnt ?? 0,
-      totalUsers: totalUsersRow?.cnt ?? 0,
-      totalGames: totalGamesRow?.total ?? 0,
-      dailyVisits,
-      recentUsers,
-    };
+      const dailyVisits = this.ctx.storage.sql
+        .exec(
+          `SELECT day, COUNT(*) AS uniqueUsers, COALESCE(SUM(visits), 0) AS totalVisits
+           FROM daily_visits
+           GROUP BY day
+           ORDER BY day DESC
+           LIMIT 30`,
+        )
+        .toArray();
+
+      const recentUsers = this.ctx.storage.sql
+        .exec(
+          `SELECT player_id, name, avatar, rating, wins, losses, games, updated_at
+           FROM users
+           ORDER BY updated_at DESC
+           LIMIT 25`,
+        )
+        .toArray()
+        .map((r) => ({
+          playerId: r.player_id,
+          name: r.name,
+          avatar: r.avatar,
+          rating: r.rating ?? 600,
+          wins: r.wins ?? 0,
+          losses: r.losses ?? 0,
+          games: r.games ?? 0,
+          lastSeenAt: this.activePresence.get(r.player_id) ?? r.updated_at,
+        }));
+
+      return {
+        activeUsers: Math.max(memActive, this.clients.size),
+        liveSockets: this.clients.size,
+        liveRooms: this.rooms.size,
+        queuedPlayers: this.matchQueue.length,
+        todayVisits: Math.max(todayRow?.cnt ?? 0, todayMem),
+        totalUsers: totalUsersRow?.cnt ?? 0,
+        totalGames: totalGamesRow?.total ?? 0,
+        dailyVisits,
+        recentUsers,
+      };
+    } catch {
+      this.sqlAvailable = false;
+      return {
+        activeUsers: Math.max(memActive, this.clients.size),
+        liveSockets: this.clients.size,
+        liveRooms: this.rooms.size,
+        queuedPlayers: this.matchQueue.length,
+        todayVisits: todayMem,
+        totalUsers: this.activePresence.size,
+        totalGames: 0,
+        dailyVisits: todayMem ? [{ day: today, uniqueUsers: todayMem, totalVisits: todayMem }] : [],
+        recentUsers: [],
+      };
+    }
   }
 
   formatUserRow(row) {
@@ -313,27 +358,58 @@ export class BlockthemHub extends DurableObject {
     const cleanId = String(playerId || '').trim().slice(0, 64);
     if (!cleanId) return null;
 
-    const existing = this.ctx.storage.sql
-      .exec(`SELECT * FROM users WHERE player_id = ?`, cleanId)
-      .toArray()[0];
-    if (existing) return this.formatUserRow(existing);
+    if (!this.sqlAvailable) {
+      return {
+        playerId: cleanId,
+        name: sanitizeName(fallbackName || `Player ${cleanId.slice(-4).toUpperCase()}`),
+        avatar: sanitizeAvatar(fallbackAvatar || '🦊'),
+        rating: 600,
+        level: 'Medium',
+        wins: 0,
+        losses: 0,
+        games: 0,
+        settings: { muted: false, showHint: false, difficulty: 'medium' },
+        updatedAt: Date.now(),
+      };
+    }
 
-    const now = Date.now();
-    const defaultName = sanitizeName(fallbackName || `Player ${Math.floor(100 + Math.random() * 900)}`);
-    const defaultAvatar = sanitizeAvatar(fallbackAvatar || '🦊');
-    this.ctx.storage.sql.exec(
-      `INSERT INTO users (player_id, name, avatar, rating, wins, losses, games, sound_muted, show_hint, difficulty, created_at, updated_at)
-       VALUES (?, ?, ?, 600, 0, 0, 0, 0, 0, 'medium', ?, ?)`,
-      cleanId,
-      defaultName,
-      defaultAvatar,
-      now,
-      now,
-    );
-    const created = this.ctx.storage.sql
-      .exec(`SELECT * FROM users WHERE player_id = ?`, cleanId)
-      .toArray()[0];
-    return this.formatUserRow(created);
+    try {
+      const existing = this.ctx.storage.sql
+        .exec(`SELECT * FROM users WHERE player_id = ?`, cleanId)
+        .toArray()[0];
+      if (existing) return this.formatUserRow(existing);
+
+      const now = Date.now();
+      const defaultName = sanitizeName(fallbackName || `Player ${Math.floor(100 + Math.random() * 900)}`);
+      const defaultAvatar = sanitizeAvatar(fallbackAvatar || '🦊');
+      this.ctx.storage.sql.exec(
+        `INSERT INTO users (player_id, name, avatar, rating, wins, losses, games, sound_muted, show_hint, difficulty, created_at, updated_at)
+         VALUES (?, ?, ?, 600, 0, 0, 0, 0, 0, 'medium', ?, ?)`,
+        cleanId,
+        defaultName,
+        defaultAvatar,
+        now,
+        now,
+      );
+      const created = this.ctx.storage.sql
+        .exec(`SELECT * FROM users WHERE player_id = ?`, cleanId)
+        .toArray()[0];
+      return this.formatUserRow(created);
+    } catch {
+      this.sqlAvailable = false;
+      return {
+        playerId: cleanId,
+        name: sanitizeName(fallbackName || `Player ${cleanId.slice(-4).toUpperCase()}`),
+        avatar: sanitizeAvatar(fallbackAvatar || '🦊'),
+        rating: 600,
+        level: 'Medium',
+        wins: 0,
+        losses: 0,
+        games: 0,
+        settings: { muted: false, showHint: false, difficulty: 'medium' },
+        updatedAt: Date.now(),
+      };
+    }
   }
 
   updateUser(playerId, patch = {}) {
@@ -348,23 +424,45 @@ export class BlockthemHub extends DurableObject {
       patch.difficulty !== undefined ? sanitizeDifficulty(patch.difficulty) : user.settings.difficulty;
     const now = Date.now();
 
-    this.ctx.storage.sql.exec(
-      `UPDATE users
-       SET name = ?, avatar = ?, sound_muted = ?, show_hint = ?, difficulty = ?, updated_at = ?
-       WHERE player_id = ?`,
-      name,
-      avatar,
-      muted,
-      showHint,
-      difficulty,
-      now,
-      user.playerId,
-    );
+    if (!this.sqlAvailable) {
+      return {
+        ...user,
+        name,
+        avatar,
+        settings: { muted: Boolean(muted), showHint: Boolean(showHint), difficulty },
+        updatedAt: now,
+      };
+    }
 
-    const updated = this.ctx.storage.sql
-      .exec(`SELECT * FROM users WHERE player_id = ?`, user.playerId)
-      .toArray()[0];
-    return this.formatUserRow(updated);
+    try {
+      this.ctx.storage.sql.exec(
+        `UPDATE users
+         SET name = ?, avatar = ?, sound_muted = ?, show_hint = ?, difficulty = ?, updated_at = ?
+         WHERE player_id = ?`,
+        name,
+        avatar,
+        muted,
+        showHint,
+        difficulty,
+        now,
+        user.playerId,
+      );
+      this.leaderboardCache = null;
+
+      const updated = this.ctx.storage.sql
+        .exec(`SELECT * FROM users WHERE player_id = ?`, user.playerId)
+        .toArray()[0];
+      return this.formatUserRow(updated);
+    } catch {
+      this.sqlAvailable = false;
+      return {
+        ...user,
+        name,
+        avatar,
+        settings: { muted: Boolean(muted), showHint: Boolean(showHint), difficulty },
+        updatedAt: now,
+      };
+    }
   }
 
   applyMatchResultForUser(playerId, opponentRating, won, updateRating = true) {
@@ -376,47 +474,93 @@ export class BlockthemHub extends DurableObject {
       : { newRating: user.rating, delta: 0 };
     const now = Date.now();
 
-    this.ctx.storage.sql.exec(
-      `UPDATE users
-       SET rating = ?, wins = wins + ?, losses = losses + ?, games = games + 1, updated_at = ?
-       WHERE player_id = ?`,
-      newRating,
-      won ? 1 : 0,
-      won ? 0 : 1,
-      now,
-      user.playerId,
-    );
+    if (!this.sqlAvailable) {
+      return {
+        user: {
+          ...user,
+          rating: newRating,
+          level: getLevelLabel(newRating),
+          wins: user.wins + (won ? 1 : 0),
+          losses: user.losses + (won ? 0 : 1),
+          games: user.games + 1,
+          updatedAt: now,
+        },
+        delta,
+        leaderboard: this.getSortedLeaderboard(),
+      };
+    }
 
-    const updated = this.ctx.storage.sql
-      .exec(`SELECT * FROM users WHERE player_id = ?`, user.playerId)
-      .toArray()[0];
-    const formatted = this.formatUserRow(updated);
-    this.broadcastLeaderboard();
-    return { user: formatted, delta, leaderboard: this.getSortedLeaderboard() };
+    try {
+      this.ctx.storage.sql.exec(
+        `UPDATE users
+         SET rating = ?, wins = wins + ?, losses = losses + ?, games = games + 1, updated_at = ?
+         WHERE player_id = ?`,
+        newRating,
+        won ? 1 : 0,
+        won ? 0 : 1,
+        now,
+        user.playerId,
+      );
+      this.leaderboardCache = null;
+
+      const updated = this.ctx.storage.sql
+        .exec(`SELECT * FROM users WHERE player_id = ?`, user.playerId)
+        .toArray()[0];
+      const formatted = this.formatUserRow(updated);
+      this.broadcastLeaderboard();
+      return { user: formatted, delta, leaderboard: this.getSortedLeaderboard() };
+    } catch {
+      this.sqlAvailable = false;
+      return {
+        user: {
+          ...user,
+          rating: newRating,
+          level: getLevelLabel(newRating),
+          wins: user.wins + (won ? 1 : 0),
+          losses: user.losses + (won ? 0 : 1),
+          games: user.games + 1,
+          updatedAt: now,
+        },
+        delta,
+        leaderboard: [],
+      };
+    }
   }
 
   getSortedLeaderboard() {
-    const rows = this.ctx.storage.sql
-      .exec(
-        `SELECT player_id, name, avatar, rating, wins, losses, games, updated_at
-         FROM users
-         WHERE games > 0
-         ORDER BY rating DESC, wins DESC, losses ASC, updated_at DESC
-         LIMIT 50`,
-      )
-      .toArray();
+    if (!this.sqlAvailable) {
+      return [];
+    }
+    if (this.leaderboardCache) {
+      return this.leaderboardCache;
+    }
+    try {
+      const rows = this.ctx.storage.sql
+        .exec(
+          `SELECT player_id, name, avatar, rating, wins, losses, games, updated_at
+           FROM users
+           WHERE games > 0
+           ORDER BY rating DESC, wins DESC, losses ASC, updated_at DESC
+           LIMIT 50`,
+        )
+        .toArray();
 
-    return rows.map((r, i) => ({
-      rank: i + 1,
-      playerId: r.player_id,
-      name: r.name,
-      avatar: r.avatar,
-      rating: r.rating ?? 600,
-      level: getLevelLabel(r.rating ?? 600),
-      wins: r.wins,
-      losses: r.losses,
-      games: r.games,
-    }));
+      this.leaderboardCache = rows.map((r, i) => ({
+        rank: i + 1,
+        playerId: r.player_id,
+        name: r.name,
+        avatar: r.avatar,
+        rating: r.rating ?? 600,
+        level: getLevelLabel(r.rating ?? 600),
+        wins: r.wins,
+        losses: r.losses,
+        games: r.games,
+      }));
+      return this.leaderboardCache;
+    } catch {
+      this.sqlAvailable = false;
+      return [];
+    }
   }
 
   recordMatchResult(room) {
