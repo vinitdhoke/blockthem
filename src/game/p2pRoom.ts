@@ -14,6 +14,16 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOM_PLAYERS = 4;
 const MAX_CHAT_LEN = 200;
 
+const PEER_CONFIG = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+    ],
+  },
+};
+
 function generateCode(): string {
   let code = '';
   const bytes = new Uint8Array(6);
@@ -67,6 +77,8 @@ export class P2PRoomClient {
 
   // Guest state
   private hostConn: DataConnection | null = null;
+  private visibilityHandler: (() => void) | null = null;
+  private intentionallyClosed = false;
 
   constructor(onMessage: (msg: ServerMessage) => void) {
     this.onMessage = onMessage;
@@ -76,7 +88,41 @@ export class P2PRoomClient {
     this.profile = profile;
   }
 
+  private bindKeepAlive(peer: Peer): void {
+    this.unbindKeepAlive();
+    const tryReconnect = () => {
+      if (this.intentionallyClosed || !this.peer || this.peer.destroyed) return;
+      if (this.peer.disconnected) {
+        try {
+          this.peer.reconnect();
+        } catch {
+          // ignore transient reconnect error
+        }
+      }
+    };
+    peer.on('disconnected', () => {
+      if (!this.intentionallyClosed) {
+        window.setTimeout(tryReconnect, 500);
+      }
+    });
+    this.visibilityHandler = () => {
+      if (document.visibilityState === 'visible') {
+        tryReconnect();
+      }
+    };
+    document.addEventListener('visibilitychange', this.visibilityHandler);
+  }
+
+  private unbindKeepAlive(): void {
+    if (this.visibilityHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
+    }
+  }
+
   private cleanup(): void {
+    this.intentionallyClosed = true;
+    this.unbindKeepAlive();
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
       this.tickTimer = null;
@@ -162,15 +208,17 @@ export class P2PRoomClient {
     ];
 
     return new Promise((resolve, reject) => {
-      const peer = new Peer(peerIdForCode(code));
+      this.intentionallyClosed = false;
+      const peer = new Peer(peerIdForCode(code), PEER_CONFIG);
       this.peer = peer;
+      this.bindKeepAlive(peer);
 
       const timeout = window.setTimeout(() => {
         if (!peer.open) {
           this.cleanup();
           reject(new Error('Could not open P2P room'));
         }
-      }, 8000);
+      }, 15000);
 
       peer.on('open', () => {
         window.clearTimeout(timeout);
@@ -186,6 +234,11 @@ export class P2PRoomClient {
 
       peer.on('error', (err) => {
         window.clearTimeout(timeout);
+        const type = (err as { type?: string }).type || '';
+        // Ignore transient signaling errors once room is already open so switching apps never kills it
+        if (peer.open && (type === 'network' || type === 'disconnected' || type === 'server-error')) {
+          return;
+        }
         this.onMessage({ type: 'error', message: err.message || 'P2P connection error' });
         if (!peer.open) {
           this.cleanup();
@@ -382,20 +435,36 @@ export class P2PRoomClient {
     this.roomCode = code;
 
     return new Promise((resolve, reject) => {
-      const peer = new Peer();
+      this.intentionallyClosed = false;
+      const peer = new Peer(PEER_CONFIG);
       this.peer = peer;
+      this.bindKeepAlive(peer);
 
-      const timeout = window.setTimeout(() => {
+      const deadline = Date.now() + 20_000;
+      let retryTimer: number | null = null;
+      let settled = false;
+
+      const fail = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        if (retryTimer !== null) window.clearTimeout(retryTimer);
         this.cleanup();
-        reject(new Error('Room not found or timed out'));
-      }, 9000);
+        reject(err);
+      };
 
-      peer.on('open', () => {
+      const attemptConnect = () => {
+        if (settled || this.intentionallyClosed || !this.peer || this.peer.destroyed) return;
+        if (Date.now() > deadline) {
+          fail(new Error('Timed out — host must keep room open'));
+          return;
+        }
         const conn = peer.connect(peerIdForCode(code), { reliable: true });
         this.hostConn = conn;
 
         conn.on('open', () => {
-          window.clearTimeout(timeout);
+          if (settled) return;
+          settled = true;
+          if (retryTimer !== null) window.clearTimeout(retryTimer);
           conn.send({ type: 'hello', profile } satisfies P2PWireMsg);
           resolve();
         });
@@ -405,20 +474,31 @@ export class P2PRoomClient {
         });
 
         conn.on('close', () => {
-          this.onMessage({ type: 'error', message: 'Host left the room' });
+          if (settled) {
+            this.onMessage({ type: 'error', message: 'Host left the room' });
+          }
         });
 
-        conn.on('error', (err) => {
-          window.clearTimeout(timeout);
-          this.cleanup();
-          reject(err);
+        conn.on('error', () => {
+          if (!settled && Date.now() + 1500 < deadline) {
+            retryTimer = window.setTimeout(attemptConnect, 1500);
+          } else if (!settled) {
+            fail(new Error('Timed out — host must keep room open'));
+          }
         });
-      });
+      };
+
+      peer.on('open', attemptConnect);
 
       peer.on('error', (err) => {
-        window.clearTimeout(timeout);
-        this.cleanup();
-        reject(err);
+        const type = (err as { type?: string }).type || '';
+        if (type === 'peer-unavailable' && !settled && Date.now() + 1500 < deadline) {
+          retryTimer = window.setTimeout(attemptConnect, 1500);
+          return;
+        }
+        if (!settled) {
+          fail(err instanceof Error ? err : new Error('Room not found'));
+        }
       });
     });
   }

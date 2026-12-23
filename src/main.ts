@@ -1181,10 +1181,11 @@ function bindEvents(): void {
         p2p.setProfile(state.profile);
         showToast('Joining P2P room…');
         await p2p.joinRoom(code);
-      } catch {
+      } catch (err) {
         usingP2P = false;
         playErrorSound();
-        showToast('Room not found');
+        const msg = err instanceof Error && err.message ? err.message : 'Room not found';
+        showToast(msg.includes('Timed out') ? 'Timed out — host must keep room open' : 'Room not found — keep host tab open');
       }
     }
   });
