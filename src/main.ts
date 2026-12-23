@@ -1182,6 +1182,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
+const hasRoomDeepLink = new URLSearchParams(window.location.search).has('room');
+if (!state.isInstalled && !hasRoomDeepLink) {
+  state.modal = 'install';
+}
+
 render();
 void hydrateUserFromServer();
 

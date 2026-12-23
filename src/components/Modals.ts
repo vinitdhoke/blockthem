@@ -237,10 +237,13 @@ function renderInstallModal(state: AppState): string {
             ? `<button class="btn btn-green home-btn-lg" id="install-popup-btn">Install Now</button>`
             : ios
               ? `<div class="setting-row">
-                  <span>1. Tap <strong>Share</strong> (square with ↑)</span>
+                  <span>1. Open in <strong>Safari</strong> &amp; tap <strong>Share</strong> (□↑)</span>
                 </div>
                 <div class="setting-row">
-                  <span>2. Tap <strong>Add to Home Screen</strong></span>
+                  <span>2. Scroll &amp; tap <strong>Add to Home Screen</strong></span>
+                </div>
+                <div class="setting-row">
+                  <span>3. Tap <strong>Add</strong> in the top-right corner</span>
                 </div>
                 <button class="btn btn-green home-btn-lg" id="modal-close-done">Got it!</button>`
               : `<div class="setting-row">
