@@ -1628,3 +1628,39 @@ body {
   flex: 0.8;
   min-height: 46px;
 }
+
+/* ---------- Losing Pawn Cell Destroy Animation ---------- */
+.pawn-body-destroy {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pawnDestroy 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+}
+
+.pawn-pop-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: pawnPopRing 0.5s ease-out 0.12s forwards;
+}
+
+.pawn-shard {
+  opacity: 0;
+  animation: pawnShardBurst 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards;
+}
+
+@keyframes pawnDestroy {
+  0% { transform: scale(1) rotate(0deg); opacity: 1; }
+  20% { transform: scale(1.18) rotate(-8deg); opacity: 1; }
+  45% { transform: scale(0.9) rotate(10deg); opacity: 0.9; }
+  100% { transform: scale(0) rotate(28deg); opacity: 0; }
+}
+
+@keyframes pawnPopRing {
+  0% { transform: scale(0.7); opacity: 0.9; stroke-width: 3.5; }
+  100% { transform: scale(1.65); opacity: 0; stroke-width: 0.6; }
+}
+
+@keyframes pawnShardBurst {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--sx), var(--sy)) scale(0.2); opacity: 0; }
+}

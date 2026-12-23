@@ -190,18 +190,34 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
     const color = PLAYER_COLORS[player];
     const rim = PLAYER_LIGHTS[player];
     const isTurn = game.winner === null && game.turn === player;
+    const isLoser = game.winner !== null && game.winner !== player;
     const pieceIcon = player === mySeat ? myPieceIcon : '';
 
+    const destroyBurst = isLoser
+      ? `<g class="pawn-destroy-burst" pointer-events="none">
+          <circle r="16" fill="none" stroke="${color}" stroke-width="3" class="pawn-pop-ring" />
+          ${Array.from({ length: 8 }, (_, k) => {
+            const ang = (k / 8) * Math.PI * 2;
+            const dx = Math.round(Math.cos(ang) * 20);
+            const dy = Math.round(Math.sin(ang) * 20);
+            return `<circle r="3.4" fill="${color}" class="pawn-shard" style="--sx:${dx}px;--sy:${dy}px;" />`;
+          }).join('')}
+        </g>`
+      : '';
+
     parts.push(`<g class="pawn-group" style="transform: translate(${cx}px, ${cy}px);">
-      ${isTurn ? `<circle r="21" fill="none" stroke="${color}" stroke-width="2.5" opacity="0.52" />` : ''}
-      <circle cy="2.5" r="16.5" fill="rgba(44,30,16,0.28)" />
-      <circle r="16.5" fill="${color}" stroke="#fbf8f3" stroke-width="2.5" />
-      <circle cy="-1.5" r="10.5" fill="none" stroke="${rim}" stroke-width="1.8" opacity="0.65" />
-      ${
-        pieceIcon
-          ? `<text x="0" y="6.5" text-anchor="middle" font-size="18" class="pawn-piece-icon" pointer-events="none">${pieceIcon}</text>`
-          : `<circle cx="-4.5" cy="-5" r="3" fill="rgba(255,255,255,0.35)" />`
-      }
+      <g class="${isLoser ? 'pawn-body-destroy' : ''}">
+        ${isTurn ? `<circle r="21" fill="none" stroke="${color}" stroke-width="2.5" opacity="0.52" />` : ''}
+        <circle cy="2.5" r="16.5" fill="rgba(44,30,16,0.28)" />
+        <circle r="16.5" fill="${color}" stroke="#fbf8f3" stroke-width="2.5" />
+        <circle cy="-1.5" r="10.5" fill="none" stroke="${rim}" stroke-width="1.8" opacity="0.65" />
+        ${
+          pieceIcon
+            ? `<text x="0" y="6.5" text-anchor="middle" font-size="18" class="pawn-piece-icon" pointer-events="none">${pieceIcon}</text>`
+            : `<circle cx="-4.5" cy="-5" r="3" fill="rgba(255,255,255,0.35)" />`
+        }
+      </g>
+      ${destroyBurst}
     </g>`);
   }
 
