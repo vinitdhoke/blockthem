@@ -2301,3 +2301,98 @@ body {
   color: #b7b3aa;
   margin-left: 2px;
 }
+
+/* =====================================================================
+   ANIMATED AVATARS, QUICK EMOJI, CUSTOM WALL SKINS & GLOWING ORB
+   ===================================================================== */
+.avatar-animated {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.25), 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.avatar-animated .avatar-char {
+  display: inline-block;
+  animation: avatarBob 3.2s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+@keyframes avatarBob {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.06); }
+}
+
+.orb-turn-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: orbTurnPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes orbTurnPulse {
+  0%, 100% { opacity: 0.75; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(1.1); }
+}
+
+.piece-orb-core {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
+  display: inline-block;
+}
+
+.wall-skin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.wall-skin-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 6px 7px;
+  border-radius: 12px;
+  border: 2px solid #3d3b37;
+  background: #1e1d1a;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.wall-skin-btn.active {
+  border-color: #81b64c;
+  background: rgba(129, 182, 76, 0.16);
+}
+
+.wall-skin-bar {
+  width: 44px;
+  height: 9px;
+  border-radius: 5px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.quick-emoji-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.emoji-chip {
+  height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid #3d3b37;
+  background: #1e1d1a;
+  font-size: 1.35rem;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.1s ease, background 0.1s ease;
+}
+
+.emoji-chip:active {
+  transform: scale(0.92);
+  border-color: #81b64c;
+  background: rgba(129, 182, 76, 0.18);
+}

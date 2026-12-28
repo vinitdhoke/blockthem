@@ -52,7 +52,7 @@ import {
   playWinSound,
   setMuted,
 } from './game/sound';
-import { savePawnPiece, saveProfile } from './game/storage';
+import { savePawnPiece, saveProfile, saveWallSkin } from './game/storage';
 import {
   buildReplayShareUrl,
   decodeReplayParam,
@@ -1059,8 +1059,8 @@ function bindEvents(): void {
   });
   root.querySelector('#home-invite')?.addEventListener('click', () => {
     void shareLink(
-      'Blockthem',
-      'Challenge me to a quick match of Blockthem!',
+      'BlockWall',
+      'Challenge me to a quick match of BlockWall!',
       window.location.origin,
     );
   });
@@ -1387,7 +1387,7 @@ function bindEvents(): void {
   });
   root.querySelectorAll<HTMLButtonElement>('[data-piece]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const nextPiece = btn.dataset.piece || 'disc';
+      const nextPiece = btn.dataset.piece || 'orb';
       state.profile.piece = nextPiece;
       savePawnPiece(nextPiece);
       root.querySelectorAll<HTMLButtonElement>('[data-piece]').forEach((b) => {
@@ -1395,10 +1395,21 @@ function bindEvents(): void {
       });
     });
   });
+  root.querySelectorAll<HTMLButtonElement>('[data-wall-skin]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextSkin = btn.dataset.wallSkin || 'owner';
+      state.profile.wallSkin = nextSkin;
+      saveWallSkin(nextSkin);
+      root.querySelectorAll<HTMLButtonElement>('[data-wall-skin]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+    });
+  });
   root.querySelector('#profile-save')?.addEventListener('click', async () => {
     const name = (profileNameInput?.value || state.profile.name || '').trim().slice(0, 20) || 'Player';
     state.profile.name = name;
-    savePawnPiece(state.profile.piece || 'disc');
+    savePawnPiece(state.profile.piece || 'orb');
+    saveWallSkin(state.profile.wallSkin || 'owner');
     saveProfile(state.profile);
     online.setProfile(state.profile);
     state.modal = 'none';

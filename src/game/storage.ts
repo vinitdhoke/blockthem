@@ -2,13 +2,30 @@ import type { AIDifficulty, PlayerProfile } from './types';
 
 const UID_KEY = 'blockthem_uid';
 const PIECE_KEY = 'blockthem_piece_v1';
+const WALL_SKIN_KEY = 'blockwall_wall_skin_v1';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
+
+export function loadWallSkin(): string {
+  try {
+    return localStorage.getItem(WALL_SKIN_KEY) || 'owner';
+  } catch {
+    return 'owner';
+  }
+}
+
+export function saveWallSkin(skinId: string): void {
+  try {
+    localStorage.setItem(WALL_SKIN_KEY, skinId);
+  } catch {
+    // ignore
+  }
+}
 
 export function loadPawnPiece(): string {
   try {
-    return localStorage.getItem(PIECE_KEY) || 'disc';
+    return localStorage.getItem(PIECE_KEY) || 'orb';
   } catch {
-    return 'disc';
+    return 'orb';
   }
 }
 
@@ -87,6 +104,7 @@ export function createDefaultProfile(playerId = getOrCreateUserId()): PlayerProf
     avatar: '🦊',
     rating: 600,
     piece: loadPawnPiece(),
+    wallSkin: loadWallSkin(),
   };
 }
 

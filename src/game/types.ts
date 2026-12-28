@@ -48,6 +48,7 @@ export interface PlayerProfile {
   avatar: string;
   rating: number;
   piece?: string;
+  wallSkin?: string;
 }
 
 export interface LeaderboardEntry {

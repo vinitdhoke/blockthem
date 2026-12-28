@@ -1,5 +1,5 @@
 import { ADSTERRA_CONFIG } from '../game/ads';
-import { AVATAR_BG, AVATARS, MAX_CHAT_LEN, PAWN_PIECES, QUICK_CHATS } from '../game/constants';
+import { AVATAR_BG, AVATARS, PAWN_PIECES, QUICK_CHATS, QUICK_EMOJIS, WALL_SKINS } from '../game/constants';
 import { getLevelForRating } from '../game/rating';
 import { isIOSDevice } from '../game/prompts';
 import { isMuted } from '../game/sound';
@@ -145,17 +145,27 @@ function renderProfileModal(state: AppState): string {
               `<button class="avatar-btn${state.profile.avatar === a ? ' active' : ''}" data-avatar="${a}" style="background:${AVATAR_BG[a] ?? '#FFE3CC'};">${a}</button>`,
           ).join('')}
         </div>
-        <span class="section-label">Pick Game Piece</span>
+        <span class="section-label">Pick Orb / Flag Piece</span>
         <div class="piece-grid">
           ${PAWN_PIECES.map(
             (p) =>
-              `<button class="piece-btn${(state.profile.piece || 'disc') === p.id ? ' active' : ''}" data-piece="${p.id}" title="${p.label}">
-                <span class="piece-disc">${p.icon ? p.icon : '<span class="piece-gloss"></span>'}</span>
+              `<button class="piece-btn${(state.profile.piece || 'orb') === p.id ? ' active' : ''}" data-piece="${p.id}" title="${p.label}">
+                <span class="piece-disc">${p.icon ? p.icon : '<span class="piece-orb-core"></span>'}</span>
                 <span class="piece-label">${p.label}</span>
               </button>`,
           ).join('')}
         </div>
-        <button class="btn btn-green home-btn-lg" id="profile-save">Save! ✨</button>
+        <span class="section-label">Custom Wall Style</span>
+        <div class="wall-skin-grid">
+          ${WALL_SKINS.map(
+            (s) =>
+              `<button class="wall-skin-btn${(state.profile.wallSkin || 'owner') === s.id ? ' active' : ''}" data-wall-skin="${s.id}" title="${s.label}">
+                <span class="wall-skin-bar" style="background: ${s.preview};"></span>
+                <span class="piece-label">${s.label}</span>
+              </button>`,
+          ).join('')}
+        </div>
+        <button class="btn btn-chess-primary home-btn-lg" id="profile-save">Save Profile</button>
       </div>
     </div>
   `;
@@ -214,17 +224,18 @@ function renderChatModal(state: AppState): string {
                   .join('')
           }
         </div>
+        <div class="quick-emoji-row">
+          ${QUICK_EMOJIS.map(
+            (em) =>
+              `<button class="emoji-chip" data-quick-chat="${em}" aria-label="${em}">${em}</button>`,
+          ).join('')}
+        </div>
         <div class="quick-chat-row">
           ${QUICK_CHATS.map(
             (q) =>
               `<button class="quick-chip" data-quick-chat="${escapeHtml(q)}">${escapeHtml(q)}</button>`,
           ).join('')}
         </div>
-        <div class="join-row">
-          <input class="text-input" id="chat-input" maxlength="${MAX_CHAT_LEN}" value="${escapeHtml(state.chatDraft)}" placeholder="Message…" />
-          <button class="btn btn-teal" id="chat-send">Send</button>
-        </div>
-        <div class="char-count" id="chat-count">${state.chatDraft.length}/${MAX_CHAT_LEN}</div>
       </div>
     </div>
   `;
@@ -238,11 +249,11 @@ function renderInstallModal(state: AppState): string {
     <div class="overlay" data-close-modal="1">
       <div class="card">
         <div class="card-header">
-          <h2>📲 Install Blockthem</h2>
+          <h2>📲 Install BlockWall</h2>
           <button class="icon-btn" id="modal-close" aria-label="Close">✕</button>
         </div>
         <div class="empty-state" style="padding: 4px 0;">
-          Add Blockthem to your home screen for instant, full-screen play!
+          Add BlockWall to your home screen for instant, full-screen play!
         </div>
         ${
           showNativeBtn

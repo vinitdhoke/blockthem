@@ -50,7 +50,7 @@ export const BOT_TIERS: readonly BotTierConfig[] = [
     thinkSpreadMs: 1100,
     wallPauseBonusMs: 700,
     mistakeChance: 0.28,
-    emojiChance: 0.32,
+    emojiChance: 0.1,
     rematchChance: 0.65,
   },
   {
@@ -62,7 +62,7 @@ export const BOT_TIERS: readonly BotTierConfig[] = [
     thinkSpreadMs: 1200,
     wallPauseBonusMs: 900,
     mistakeChance: 0.16,
-    emojiChance: 0.36,
+    emojiChance: 0.12,
     rematchChance: 0.62,
   },
   {
@@ -74,7 +74,7 @@ export const BOT_TIERS: readonly BotTierConfig[] = [
     thinkSpreadMs: 1350,
     wallPauseBonusMs: 1200,
     mistakeChance: 0.08,
-    emojiChance: 0.38,
+    emojiChance: 0.11,
     rematchChance: 0.58,
   },
   {
@@ -86,7 +86,7 @@ export const BOT_TIERS: readonly BotTierConfig[] = [
     thinkSpreadMs: 1450,
     wallPauseBonusMs: 1400,
     mistakeChance: 0.04,
-    emojiChance: 0.34,
+    emojiChance: 0.1,
     rematchChance: 0.55,
   },
   {
@@ -98,7 +98,7 @@ export const BOT_TIERS: readonly BotTierConfig[] = [
     thinkSpreadMs: 1600,
     wallPauseBonusMs: 1650,
     mistakeChance: 0.02,
-    emojiChance: 0.3,
+    emojiChance: 0.09,
     rematchChance: 0.52,
   },
   {
@@ -110,7 +110,7 @@ export const BOT_TIERS: readonly BotTierConfig[] = [
     thinkSpreadMs: 1800,
     wallPauseBonusMs: 1900,
     mistakeChance: 0.01,
-    emojiChance: 0.25,
+    emojiChance: 0.08,
     rematchChance: 0.48,
   },
   {
@@ -122,7 +122,7 @@ export const BOT_TIERS: readonly BotTierConfig[] = [
     thinkSpreadMs: 1900,
     wallPauseBonusMs: 2100,
     mistakeChance: 0,
-    emojiChance: 0.22,
+    emojiChance: 0.07,
     rematchChance: 0.45,
   },
 ];
@@ -205,7 +205,7 @@ export function formatBotDisplayName(identity: Pick<CountryBotIdentity, 'flag' |
 
 export function pickBotOpeningGreeting(rating: number): BotReaction | null {
   const tier = getBotTier(rating);
-  if (Math.random() > Math.min(0.45, tier.emojiChance + 0.1)) return null;
+  if (Math.random() > 0.18 + tier.emojiChance * 0.4) return null;
   return {
     text: GREETINGS[Math.floor(Math.random() * GREETINGS.length)],
     delayMs: 1100 + Math.floor(Math.random() * 1400),
@@ -276,7 +276,7 @@ export function reactToOpponentMove(
   const botDistAfter = shortestPathLength(nextState, botSeat);
   const detourAdded = botDistAfter - botDistBefore;
 
-  if (last.type === 'wall' && detourAdded >= 2 && Math.random() < tier.emojiChance + 0.25) {
+  if (last.type === 'wall' && detourAdded >= 2 && Math.random() < tier.emojiChance + 0.08) {
     return {
       text: CLAP_OPPONENT_EMOJIS[Math.floor(Math.random() * CLAP_OPPONENT_EMOJIS.length)],
       delayMs: 650 + Math.floor(Math.random() * 900),

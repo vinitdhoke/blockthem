@@ -11,6 +11,7 @@ import {
   PLAYER_SOFTS,
   STEP,
   getPawnPieceIcon,
+  getWallSkin,
 } from '../game/constants';
 import { BOARD_SIZE, findShortestPath, getLegalMoves, getPlayerCount } from '../game/engine';
 import type { AppState } from '../game/store';
@@ -159,7 +160,9 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
     );
   }
 
-  // Placed walls — colored by the player who placed each wall
+  // Placed walls — supports DuoOrb-style custom wall skins!
+  const skin = getWallSkin(state.profile.wallSkin);
+  const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
   for (const w of game.walls) {
     const rect = wallRect(w.row, w.col, w.orientation, flipped);
     const isLast =
@@ -167,17 +170,33 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
       game.lastAction.row === w.row &&
       game.lastAction.col === w.col &&
       game.lastAction.orientation === w.orientation;
-    const ownerColor = PLAYER_COLORS[w.owner] ?? 'var(--walnut)';
-    const ownerDark = LAST_WALL_TINTS[w.owner] ?? '#3b2416';
+
+    const useCustomSkin = w.owner === mySeat && skin.id !== 'owner';
+    let ownerFill: string = PLAYER_COLORS[w.owner] ?? '#81b64c';
+    let ownerDark: string = LAST_WALL_TINTS[w.owner] ?? '#181714';
+    let highlightCol = 'rgba(255,255,255,0.28)';
+
+    if (useCustomSkin) {
+      ownerDark = skin.stroke;
+      highlightCol = skin.glow;
+      switch (skin.id) {
+        case 'neon': ownerFill = '#81b64c'; break;
+        case 'steel': ownerFill = '#cbd5e1'; break;
+        case 'gold': ownerFill = '#f5b430'; break;
+        case 'lava': ownerFill = '#f05a28'; break;
+        case 'ice': ownerFill = '#38bdf8'; break;
+      }
+    }
+
     parts.push(`<g class="wall-placed${isLast ? ' wall-new' : ''}">
+      ${useCustomSkin ? `<rect x="${rect.x - 1.5}" y="${rect.y - 1.5}" width="${rect.width + 3}" height="${rect.height + 3}" rx="5" fill="${skin.glow}" opacity="0.4" />` : ''}
       <rect x="${rect.x}" y="${rect.y + 1.5}" width="${rect.width}" height="${rect.height}" rx="4" fill="${ownerDark}" />
-      <rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${Math.max(4, rect.height - 1.5)}" rx="4" fill="${ownerColor}" stroke="${ownerDark}" stroke-width="${isLast ? '1.6' : '0.8'}" />
-      <rect x="${rect.x + 2}" y="${rect.y + 1.2}" width="${Math.max(4, rect.width - 4)}" height="${Math.max(2, rect.height / 3.4)}" rx="2" fill="rgba(255,255,255,0.28)" />
+      <rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${Math.max(4, rect.height - 1.5)}" rx="4" fill="${ownerFill}" stroke="${ownerDark}" stroke-width="${isLast ? '1.8' : '0.9'}" />
+      <rect x="${rect.x + 2}" y="${rect.y + 1.3}" width="${Math.max(4, rect.width - 4)}" height="${Math.max(2, rect.height / 3.2)}" rx="2" fill="${highlightCol}" />
     </g>`);
   }
 
-  // Pawns
-  const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
+  // Pawns — sleek DuoOrb glowing 3D orbs with optional flags / geometric core icons
   const myPieceIcon = getPawnPieceIcon(state.profile.piece);
 
   for (let i = 0; i < pCount; i++) {
@@ -207,19 +226,21 @@ export function buildBoardSVG(state: AppState, myTurn: boolean): string {
 
     parts.push(`<g class="pawn-group" style="transform: translate(${cx}px, ${cy}px);">
       <g class="${isLoser ? 'pawn-body-destroy' : ''}">
-        ${isTurn ? `<circle r="21" fill="none" stroke="${color}" stroke-width="2.5" opacity="0.52" />` : ''}
-        <circle cy="2.5" r="16.5" fill="rgba(44,30,16,0.28)" />
-        <circle r="16.5" fill="${color}" stroke="#fbf8f3" stroke-width="2.5" />
-        <circle cy="-1.5" r="10.5" fill="none" stroke="${rim}" stroke-width="1.8" opacity="0.65" />
+        ${isTurn ? `<circle r="22" fill="none" stroke="${color}" stroke-width="2.6" opacity="0.7" class="orb-turn-ring" />` : ''}
+        <circle r="19" fill="${color}" opacity="${isTurn ? '0.22' : '0.1'}" />
+        <circle cy="2.6" r="16.2" fill="rgba(0,0,0,0.45)" />
+        <circle r="16.2" fill="${color}" stroke="#1c1b18" stroke-width="2.2" />
+        <circle r="12.5" fill="none" stroke="${rim}" stroke-width="1.8" opacity="0.75" />
+        <circle cx="-4.8" cy="-5.2" r="4.5" fill="rgba(255,255,255,0.42)" />
         ${
           pieceIcon
-            ? `<text x="0" y="6.5" text-anchor="middle" font-size="18" class="pawn-piece-icon" pointer-events="none">${pieceIcon}</text>`
-            : `<circle cx="-4.5" cy="-5" r="3" fill="rgba(255,255,255,0.35)" />`
+            ? `<text x="0" y="6" text-anchor="middle" font-size="16" class="pawn-piece-icon" fill="#ffffff" pointer-events="none">${pieceIcon}</text>`
+            : `<circle r="5.5" fill="#ffffff" opacity="0.9" /><circle r="2.6" fill="${color}" />`
         }
       </g>
       ${destroyBurst}
     </g>`);
   }
 
-  return `<svg class="board-svg" viewBox="0 0 ${BOARD_PX} ${BOARD_PX}" role="img" aria-label="Blockthem board">${parts.join('')}</svg>`;
+  return `<svg class="board-svg" viewBox="0 0 ${BOARD_PX} ${BOARD_PX}" role="img" aria-label="BlockWall board">${parts.join('')}</svg>`;
 }

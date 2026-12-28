@@ -192,7 +192,7 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
     <header class="topbar">
       <button class="brand" id="btn-home" title="Home">
         <span class="brand-mark">${buildLogoSVG(18)}</span>
-        <span class="brand-name">Blockthem</span>
+        <span class="brand-name">BlockWall</span>
       </button>
       <div class="top-actions">
         ${

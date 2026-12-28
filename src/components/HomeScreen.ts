@@ -24,7 +24,7 @@ export function renderHomeScreen(state: AppState): string {
     <main class="home-screen chess-home">
       <div class="home-logo-block">
         <div class="home-logo chess-orb-logo">${buildLogoSVG(44)}</div>
-        <h1 class="home-title">Blockthem</h1>
+        <h1 class="home-title">BlockWall</h1>
         <div class="home-level-chip" style="border-color: ${lvl.color}; color: ${lvl.color};">
           ${lvl.label} · ${state.profile.rating}
         </div>

@@ -1,14 +1,14 @@
 {
   "id": "/?app=blockthem",
-  "name": "Blockthem",
-  "short_name": "Blockthem",
-  "description": "Warm wood & stone wall-blocking strategy game.",
+  "name": "BlockWall",
+  "short_name": "BlockWall",
+  "description": "Competitive wall-blocking strategy board game.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FDF2DC",
-  "theme_color": "#FDF2DC",
+  "background_color": "#1e1d1a",
+  "theme_color": "#1e1d1a",
   "icons": [
     {
       "src": "/icons/icon-192.png",
