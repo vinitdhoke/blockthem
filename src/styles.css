@@ -1,48 +1,50 @@
 :root {
-  /* Warm sunny Candy-wood palette */
-  --bg: #fdf2dc;
-  --bg-accent: #f7dfc0;
-  --surface: #fffdf7;
-  --surface-border: #ead5b7;
+  /* DuoOrb / Chess.com dark competitive palette */
+  --bg: #1e1d1a;
+  --bg-accent: #161512;
+  --surface: #262522;
+  --surface-elevated: #2e2c29;
+  --surface-border: #3d3b37;
 
-  --wood-frame: #d8a66e;
-  --wood-frame-dark: #a6713f;
-  --wood-bed: #f5e6cc;
-  --tile-light: #fff3dd;
-  --tile-alt: #f5e2c2;
+  --wood-frame: #2b2926;
+  --wood-frame-dark: #181714;
+  --wood-bed: #21201d;
+  --tile-light: #3c3a35;
+  --tile-alt: #32302c;
 
-  --walnut: #5e3922;
-  --walnut-top: #825233;
+  --walnut: #e6e2d8;
+  --walnut-top: #ffffff;
 
   --p1: #ff6b57;
-  --p1-dark: #cc3e2d;
+  --p1-dark: #c43f2d;
   --p1-light: #ffc1b8;
-  --p1-soft: rgba(255, 107, 87, 0.16);
+  --p1-soft: rgba(255, 107, 87, 0.18);
 
-  --p2: #1fb6c4;
+  --p2: #22c1d6;
   --p2-dark: #117f8a;
   --p2-light: #a8edf3;
-  --p2-soft: rgba(31, 182, 196, 0.16);
+  --p2-soft: rgba(34, 193, 214, 0.18);
 
-  --p3: #ffb430;
-  --p3-dark: #c97f0a;
+  --p3: #f5a623;
+  --p3-dark: #b9770e;
   --p3-light: #ffe3ad;
-  --p3-soft: rgba(255, 180, 48, 0.18);
+  --p3-soft: rgba(245, 166, 35, 0.18);
 
-  --p4: #946ae8;
-  --p4-dark: #6640b3;
+  --p4: #a86cf0;
+  --p4-dark: #6b3bb0;
   --p4-light: #d7c5fa;
-  --p4-soft: rgba(148, 106, 232, 0.18);
+  --p4-soft: rgba(168, 108, 240, 0.18);
 
-  --green: #33c774;
-  --green-dark: #1f9453;
+  /* Signature Chess.com green */
+  --green: #81b64c;
+  --green-dark: #5d8f30;
 
-  --ink: #3c2618;
-  --ink-muted: #84654e;
-  --ok: #2bc26f;
-  --bad: #e64942;
+  --ink: #f3f1eb;
+  --ink-muted: #9e9b94;
+  --ok: #81b64c;
+  --bad: #e04f4f;
 
-  --shadow-board: 0 12px 0 #9b6738, 0 22px 40px rgba(84, 48, 18, 0.25);
+  --shadow-board: 0 10px 0 #141310, 0 22px 44px rgba(0, 0, 0, 0.52);
 }
 
 *,
@@ -58,9 +60,9 @@ body {
   padding: 0;
   width: 100%;
   min-height: 100%;
-  background: radial-gradient(circle at 50% -10%, #fffaf0 0%, var(--bg) 55%, var(--bg-accent) 100%);
+  background: radial-gradient(circle at 50% -15%, #2b2926 0%, var(--bg) 52%, var(--bg-accent) 100%);
   color: var(--ink);
-  font-family: 'Fredoka', 'Nunito', 'Quicksand', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Inter', 'Fredoka', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   line-height: 1.35;
   overscroll-behavior: none;
 }
@@ -1663,4 +1665,400 @@ body {
 @keyframes pawnShardBurst {
   0% { transform: translate(0, 0) scale(1); opacity: 1; }
   100% { transform: translate(var(--sx), var(--sy)) scale(0.2); opacity: 0; }
+}
+
+/* =====================================================================
+   DUOORB / CHESS.COM DARK COMPETITIVE THEME & LAYOUT OVERRIDES
+   ===================================================================== */
+.chess-bg-grid {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at 50% 40%, #000 0%, transparent 78%);
+}
+
+.card,
+.nav-pill,
+.icon-btn,
+.room-player-row,
+.setting-row,
+.replay-row,
+.replay-step-bar,
+.wall-dock {
+  background: var(--surface) !important;
+  border-color: var(--surface-border) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 3px 0 #141310, 0 8px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.card {
+  background: #262522 !important;
+  border: 1.5px solid #3d3b37 !important;
+}
+
+.card-header h2,
+.home-title,
+.brand-name,
+.replay-row-title,
+.replay-step-text,
+.piece-label,
+.win-title {
+  color: var(--ink) !important;
+  text-shadow: none !important;
+}
+
+.empty-state,
+.win-reason,
+.section-label,
+.home-version,
+.replay-row-meta,
+.replay-step-count {
+  color: var(--ink-muted) !important;
+}
+
+.text-input {
+  background: #1b1a17 !important;
+  border-color: #3d3b37 !important;
+  color: #f3f1eb !important;
+}
+
+.text-input::placeholder {
+  color: #7c7972;
+}
+
+.chess-orb-logo {
+  background: linear-gradient(145deg, #2e2c29 0%, #1c1b18 100%) !important;
+  border: 2px solid #81b64c !important;
+  box-shadow: 0 8px 0 #141310, 0 0 28px rgba(129, 182, 76, 0.25) !important;
+}
+
+/* Primary Chess.com green button */
+.btn-chess-primary {
+  background: linear-gradient(180deg, #91c656 0%, #81b64c 100%) !important;
+  border: 1.5px solid #5d8f30 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 0 #53802a, 0 10px 22px rgba(0, 0, 0, 0.32) !important;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+}
+
+.btn-chess-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #53802a !important;
+}
+
+/* Secondary dark slate button */
+.btn-chess-secondary {
+  background: linear-gradient(180deg, #363430 0%, #2c2a27 100%) !important;
+  border: 1.5px solid #47443f !important;
+  color: #f3f1eb !important;
+  box-shadow: 0 4px 0 #181714, 0 8px 18px rgba(0, 0, 0, 0.26) !important;
+}
+
+.btn-chess-secondary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #181714 !important;
+}
+
+/* Home action cards (Chess.com style) */
+.chess-menu {
+  gap: 11px !important;
+  width: 100%;
+  max-width: 380px;
+}
+
+.chess-action-card {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 14px !important;
+  padding: 14px 18px !important;
+  border-radius: 16px !important;
+  text-align: left !important;
+  width: 100%;
+}
+
+.action-icon {
+  font-size: 1.55rem;
+  line-height: 1;
+  width: 38px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.action-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.2;
+}
+
+.action-text strong {
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.action-text small {
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+/* Radar Searching Screen */
+.searching-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 22px 22px !important;
+  text-align: center;
+}
+
+.radar-wrap {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.radar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid rgba(129, 182, 76, 0.55);
+  animation: radarPing 2s ease-out infinite;
+}
+
+.radar-ring.r2 {
+  animation-delay: 0.66s;
+}
+
+.radar-ring.r3 {
+  animation-delay: 1.32s;
+}
+
+.radar-center {
+  position: relative;
+  z-index: 2;
+}
+
+@keyframes radarPing {
+  0% { transform: scale(0.55); opacity: 0.9; }
+  100% { transform: scale(1.22); opacity: 0; }
+}
+
+.searching-title {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+
+.searching-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.searching-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.searching-sub {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+/* Gameplay Chess.com Portrait Duel Bars */
+.chess-game-shell {
+  gap: 8px !important;
+}
+
+.chess-player-bar {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #262522;
+  border: 1.5px solid #35332f;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.chess-player-bar.active {
+  border-color: #81b64c;
+  box-shadow: 0 0 0 1px rgba(129, 182, 76, 0.35);
+}
+
+.chess-player-bar.eliminated {
+  opacity: 0.45;
+}
+
+.chess-player-left {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.chess-player-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chess-player-name {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chess-player-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.chess-elo {
+  color: #b7b3aa;
+}
+
+.chess-walls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chess-clock {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 1rem;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #1b1a17;
+  color: #9e9b94;
+  min-width: 68px;
+  text-align: center;
+  border: 1px solid #35332f;
+}
+
+.chess-clock.ticking {
+  background: #f3f1eb;
+  color: #1c1b18;
+  border-color: #ffffff;
+}
+
+.chess-clock.low {
+  background: #e04f4f !important;
+  color: #ffffff !important;
+  border-color: #ff8787 !important;
+}
+
+/* Reaction emoji bubble from bot / opponent */
+.reaction-bubble {
+  position: relative;
+  margin-left: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f3f1eb;
+  color: #1c1b18;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  animation: reactionPop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes reactionPop {
+  0% { transform: scale(0.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.rematch-invite-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(129, 182, 76, 0.18);
+  border: 1.5px solid #81b64c;
+  color: #a9db72;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+/* Crisp dark board frame & subtle tile borders */
+.chess-board-frame {
+  background: #2b2926 !important;
+  border: 2px solid #3d3b37 !important;
+  box-shadow: var(--shadow-board) !important;
+}
+
+.board-svg .tile {
+  stroke: rgba(255, 255, 255, 0.06) !important;
+}
+
+.chess-dock {
+  max-width: 520px;
+  border-radius: 14px !important;
+}
+
+.wall-handle {
+  background: #1b1a17 !important;
+  border-color: #47443f !important;
+}
+
+.piece-btn {
+  background: #1e1d1a !important;
+  border-color: #3d3b37 !important;
+}
+
+.piece-btn.active {
+  border-color: #81b64c !important;
+  background: rgba(129, 182, 76, 0.18) !important;
+}
+
+.diff-btn,
+.quick-chip {
+  background: #1e1d1a !important;
+  border-color: #3d3b37 !important;
+  color: var(--ink) !important;
+}
+
+.diff-btn.active {
+  background: #81b64c !important;
+  border-color: #5d8f30 !important;
+  color: #ffffff !important;
+}
+
+.toast {
+  background: #2e2c29 !important;
+  border-color: #81b64c !important;
+  color: #f3f1eb !important;
+}
+
+.home-level-chip {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.lobby-code {
+  background: #1b1a17 !important;
+  color: #81b64c !important;
+  border: 1.5px solid #3d3b37 !important;
 }

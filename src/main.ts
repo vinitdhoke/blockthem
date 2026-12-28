@@ -31,7 +31,13 @@ import {
 } from './game/engine';
 import { OnlineClient } from './game/network';
 import { P2PRoomClient } from './game/p2pRoom';
-import { pickRandomRealOpponent } from './game/names';
+import {
+  pickBotOpeningGreeting,
+  pickCountryBotIdentity,
+  planBotPostGame,
+  planBotTurn,
+  reactToOpponentMove,
+} from './game/botEngine';
 import { incrementGamesFinished, resolvePostGamePopup } from './game/prompts';
 import { computeEloUpdate, pickMatchedDifficulty, pickMatchedRating } from './game/rating';
 import {
@@ -237,13 +243,45 @@ function recordRatingIfOnlineFinished(): void {
   }
 }
 
+let reactionTimer: number | null = null;
+let rematchInviteTimer: number | null = null;
+
+function showOpponentReaction(text: string): void {
+  state.opponentReaction = text;
+  if (reactionTimer !== null) window.clearTimeout(reactionTimer);
+  const existing = root.querySelector<HTMLElement>('#opp-reaction');
+  if (existing) {
+    existing.textContent = text;
+  } else if (state.screen === 'game') {
+    render();
+  }
+  reactionTimer = window.setTimeout(() => {
+    state.opponentReaction = null;
+    root.querySelector('#opp-reaction')?.remove();
+  }, 2900);
+}
+
+function clearBotTimers(): void {
+  if (reactionTimer !== null) {
+    window.clearTimeout(reactionTimer);
+    reactionTimer = null;
+  }
+  if (rematchInviteTimer !== null) {
+    window.clearTimeout(rematchInviteTimer);
+    rematchInviteTimer = null;
+  }
+  state.opponentReaction = null;
+  state.opponentWantsRematch = false;
+}
+
 function launchSeamlessMatchedGame(): void {
   clearMatchTimer();
   clearAiTimer();
   clearReplyTimer();
+  clearBotTimers();
   clearChat();
 
-  const identity = pickRandomRealOpponent(state.profile.name);
+  const identity = pickCountryBotIdentity(state.profile.name);
   const oppRating = pickMatchedRating(state.profile.rating);
   const difficulty = pickMatchedDifficulty(state.profile.rating);
   const mySeat = Math.random() < 0.5 ? 0 : 1;
@@ -255,6 +293,8 @@ function launchSeamlessMatchedGame(): void {
   state.mySeat = mySeat;
   state.matchedOpponent = {
     name: identity.name,
+    flag: identity.flag,
+    country: identity.country,
     avatar: identity.avatar,
     rating: oppRating,
     difficulty,
@@ -269,6 +309,15 @@ function launchSeamlessMatchedGame(): void {
   state.modal = 'none';
   markGameplayStarted();
   render();
+
+  const greeting = pickBotOpeningGreeting(oppRating);
+  if (greeting) {
+    window.setTimeout(() => {
+      if (state.screen === 'game' && state.matchedOpponent) {
+        showOpponentReaction(greeting.text);
+      }
+    }, greeting.delayMs);
+  }
 
   if (state.game.turn === oppSeat) {
     scheduleAIMove();
@@ -360,7 +409,37 @@ function playFeedback(prev: GameState | null, next: GameState): void {
     const mySeat = state.mode === 'online' ? state.mySeat : 0;
     if (mySeat !== null && next.winner === mySeat) playWinSound();
     else playLoseSound();
+    // Human-like post-game reaction + occasional rematch request from bot engine
+    if (state.matchedOpponent) {
+      const botWon = next.winner === state.matchedOpponent.seat;
+      const post = planBotPostGame(botWon, state.matchedOpponent.rating);
+      window.setTimeout(() => {
+        if (state.screen === 'game' && state.matchedOpponent) {
+          showOpponentReaction(post.message.text);
+        }
+      }, post.message.delayMs);
+      if (post.wantsRematch) {
+        if (rematchInviteTimer !== null) window.clearTimeout(rematchInviteTimer);
+        rematchInviteTimer = window.setTimeout(() => {
+          if (state.screen === 'game' && state.game.winner !== null && state.matchedOpponent) {
+            state.opponentWantsRematch = true;
+            render();
+          }
+        }, post.rematchDelayMs);
+      }
+    }
     return;
+  }
+  // If human just played a smart wall, bot occasionally claps like a real player!
+  if (prev && state.matchedOpponent) {
+    const clap = reactToOpponentMove(prev, next, state.matchedOpponent.seat as 0 | 1, state.matchedOpponent.rating);
+    if (clap) {
+      window.setTimeout(() => {
+        if (state.screen === 'game' && state.game.winner === null && state.matchedOpponent) {
+          showOpponentReaction(clap.text);
+        }
+      }, clap.delayMs);
+    }
   }
   if (next.lastAction?.type === 'wall') playWallSound();
   else if (next.lastAction?.type === 'move') playMoveSound();
@@ -725,6 +804,7 @@ function leaveToHome(): void {
     saveCurrentReplay(false);
   }
   resetMoveLog();
+  clearBotTimers();
   clearMatchTimer();
   clearAiTimer();
   clearReplyTimer();
@@ -856,15 +936,20 @@ function scheduleAIMove(): void {
   state.aiThinking = true;
   if (!state.matchedOpponent) render();
 
-  const diff = state.matchedOpponent ? state.matchedOpponent.difficulty : state.difficulty;
-  // Pre-compute the move so wall placements pause slightly longer like a real human thinking
   const actor = state.game.turn;
-  const plannedAction = chooseAIMove(state.game, diff);
-  const delay = state.matchedOpponent
-    ? plannedAction.type === 'wall'
-      ? 1450 + Math.floor(Math.random() * 1450)
-      : 720 + Math.floor(Math.random() * 880)
-    : 320;
+  let plannedAction: GameAction;
+  let delay: number;
+  let reaction: { text: string; delayMs: number } | null = null;
+
+  if (state.matchedOpponent) {
+    const plan = planBotTurn(state.game, state.matchedOpponent.rating, actor);
+    plannedAction = plan.action;
+    delay = plan.thinkDelayMs;
+    reaction = plan.reaction;
+  } else {
+    plannedAction = chooseAIMove(state.game, state.difficulty);
+    delay = 320;
+  }
 
   aiTimer = window.setTimeout(() => {
     const prev = state.game;
@@ -879,6 +964,13 @@ function scheduleAIMove(): void {
         recordRatingIfOnlineFinished();
       }
       playFeedback(prev, result.state);
+      if (reaction && state.game.winner === null && state.matchedOpponent) {
+        window.setTimeout(() => {
+          if (state.screen === 'game' && state.matchedOpponent) {
+            showOpponentReaction(reaction!.text);
+          }
+        }, reaction.delayMs);
+      }
     }
     render();
     if (isOpponentAITurn()) {

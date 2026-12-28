@@ -9,7 +9,7 @@ import { buildBoardSVG } from './Board';
 import { buildLogoSVG } from './Logo';
 
 function buildConfetti(): string {
-  const colors = ['#FF6B57', '#1FB6C4', '#FFB430', '#946AE8', '#33C774', '#FF7EB6'];
+  const colors = ['#81b64c', '#ff6b57', '#22c1d6', '#f5a623', '#a86cf0', '#ffffff'];
   return `<div class="confetti-burst" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => {
     const angle = (i / 18) * 360;
     const dist = 70 + (i % 3) * 34;
@@ -24,7 +24,7 @@ function renderWinOverlay(state: AppState): string {
   const winner = state.game.winner!;
   const mySeat = state.mode === 'online' ? state.mySeat : 0;
   const didWin = mySeat !== null && winner === mySeat;
-  const color = PLAYER_COLORS[winner] ?? 'var(--p1)';
+  const color = didWin ? '#81b64c' : (PLAYER_COLORS[winner] ?? '#e04f4f');
 
   const reasonMap: Record<string, string> = {
     goal: 'Reached the finish line!',
@@ -40,20 +40,61 @@ function renderWinOverlay(state: AppState): string {
       ? `<div class="rating-delta ${ratingDelta >= 0 ? 'up' : 'down'}">${ratingDelta >= 0 ? `+${ratingDelta}` : ratingDelta} · ${state.profile.rating} (${getLevelForRating(state.profile.rating).label})</div>`
       : '';
 
+  const oppName = state.matchedOpponent
+    ? `${state.matchedOpponent.flag ? `${state.matchedOpponent.flag} ` : ''}${state.matchedOpponent.name}`
+    : 'Opponent';
+
   return `
     <div class="overlay">
       <div class="card win-banner">
         ${didWin ? buildConfetti() : ''}
-        <div class="win-dot" style="background: ${color};">${didWin ? '🏆' : '💔'}</div>
+        <div class="win-dot" style="background: ${color};">${didWin ? '🏆' : '😔'}</div>
         <h2 class="win-title ${didWin ? 'victory' : 'defeat'}">
-          ${didWin ? 'You Won!' : 'You Lost'}
+          ${didWin ? 'Victory!' : 'Defeat'}
         </h2>
         ${ratingBadge}
         <div class="win-reason">${reasonLabel}</div>
+        ${
+          state.opponentWantsRematch
+            ? `<div class="rematch-invite-pill">🔁 ${escapeHtml(oppName)} wants a rematch!</div>`
+            : ''
+        }
         <div style="display: flex; gap: 10px; width: 100%; margin-top: 6px;">
-          <button class="btn" style="flex: 1;" id="btn-win-home">Home</button>
-          <button class="btn btn-green" style="flex: 1;" id="btn-rematch">${state.mode === 'online' ? 'Rematch!' : 'Play Again!'}</button>
+          <button class="btn btn-chess-secondary" style="flex: 1;" id="btn-win-home">Home</button>
+          <button class="btn btn-chess-primary" style="flex: 1;" id="btn-rematch">${state.opponentWantsRematch ? 'Accept Rematch' : state.mode === 'online' ? 'Rematch' : 'Play Again'}</button>
         </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPlayerBar(
+  avatar: string,
+  displayName: string,
+  rating: number | null,
+  seat: PlayerId,
+  wallsLeft: number,
+  clockMs: number,
+  active: boolean,
+  elim: boolean,
+  reaction: string | null,
+): string {
+  const isLow = clockMs <= 20_000;
+  return `
+    <div class="chess-player-bar p${seat}${active ? ' active' : ''}${elim ? ' eliminated' : ''}">
+      <div class="chess-player-left">
+        ${renderAvatarBadge(avatar, 'sm')}
+        <div class="chess-player-meta">
+          <div class="chess-player-name">${escapeHtml(displayName)}</div>
+          <div class="chess-player-sub">
+            ${rating !== null ? `<span class="chess-elo">${rating}</span>` : ''}
+            <span class="chess-walls"><span class="wall-icon"></span> ${wallsLeft}</span>
+          </div>
+        </div>
+        ${reaction ? `<div class="reaction-bubble" id="opp-reaction">${escapeHtml(reaction)}</div>` : ''}
+      </div>
+      <div class="chess-clock${active ? ' ticking' : ''}${isLow ? ' low' : ''}" data-timer-seat="${seat}">
+        ${formatClock(clockMs)}
       </div>
     </div>
   `;
@@ -64,6 +105,8 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
   const pCount = getPlayerCount(game);
   const canDragWall = myTurn && (game.wallsLeft[game.turn] ?? 0) > 0;
   const elim = game.eliminated ?? [];
+  const mySeat = (state.mode === 'online' ? (state.mySeat ?? 0) : 0) as PlayerId;
+  const oppSeat = (mySeat === 0 ? 1 : 0) as PlayerId;
 
   const dcSeat =
     state.mode === 'online'
@@ -73,51 +116,70 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
     ? Math.max(0, Math.ceil((dcSeat.reconnectDeadline - Date.now()) / 1000))
     : 0;
 
-  const chips = Array.from({ length: pCount }, (_, i) => {
-    const p = i as PlayerId;
-    const ms = state.timers[p] ?? TURN_CLOCK_MS;
-    const isLow = ms <= 20_000;
-    const isElim = elim.includes(p);
-    return `
-      <div class="player-chip p${p}${game.winner === null && game.turn === p ? ' active' : ''}${isElim ? ' eliminated' : ''}">
-        <span class="player-dot p${p}"></span>
-        <span class="chip-walls">
-          <span class="wall-icon"></span>
-          ${game.wallsLeft[p] ?? 0}
-        </span>
-        <span class="chip-timer${isLow ? ' low' : ''}" data-timer-seat="${p}">${formatClock(ms)}</span>
-      </div>
-    `;
-  }).join('');
+  // Opponent display details (country flag + name + rating for matched online players)
+  let oppName = 'Opponent';
+  let oppAvatar = '🤖';
+  let oppRating: number | null = null;
+  if (state.mode === 'online' && state.matchedOpponent) {
+    oppName = `${state.matchedOpponent.flag ? `${state.matchedOpponent.flag} ` : ''}${state.matchedOpponent.name}`;
+    oppAvatar = state.matchedOpponent.avatar;
+    oppRating = state.matchedOpponent.rating;
+  } else if (state.mode === 'online' && state.room) {
+    const found = state.room.seats.find((s) => s.seat !== mySeat);
+    if (found) {
+      oppName = found.name;
+      oppAvatar = found.avatar;
+      oppRating = found.rating ?? state.profile.rating;
+    }
+  } else {
+    oppName = state.botCount > 1 ? `Bot (${state.difficulty})` : `Bot (${state.difficulty})`;
+  }
 
-  const mySeat = state.mode === 'online' ? (state.mySeat ?? 0) : 0;
+  const is2P = pCount === 2;
+  const topBarHtml = is2P
+    ? renderPlayerBar(
+        oppAvatar,
+        oppName,
+        oppRating,
+        oppSeat,
+        game.wallsLeft[oppSeat] ?? 0,
+        state.timers[oppSeat] ?? TURN_CLOCK_MS,
+        game.winner === null && game.turn === oppSeat,
+        elim.includes(oppSeat),
+        state.opponentReaction,
+      )
+    : `<section class="hud-bar" aria-label="Players">
+        ${Array.from({ length: pCount }, (_, i) => {
+          const p = i as PlayerId;
+          const ms = state.timers[p] ?? TURN_CLOCK_MS;
+          return `
+            <div class="player-chip p${p}${game.winner === null && game.turn === p ? ' active' : ''}${elim.includes(p) ? ' eliminated' : ''}">
+              <span class="player-dot p${p}"></span>
+              <span class="chip-walls"><span class="wall-icon"></span>${game.wallsLeft[p] ?? 0}</span>
+              <span class="chip-timer${ms <= 20_000 ? ' low' : ''}" data-timer-seat="${p}">${formatClock(ms)}</span>
+            </div>
+          `;
+        }).join('')}
+      </section>`;
+
+  const bottomBarHtml = is2P
+    ? renderPlayerBar(
+        state.profile.avatar,
+        state.profile.name,
+        state.mode === 'online' ? state.profile.rating : null,
+        mySeat,
+        game.wallsLeft[mySeat] ?? 0,
+        state.timers[mySeat] ?? TURN_CLOCK_MS,
+        game.winner === null && game.turn === mySeat,
+        elim.includes(mySeat),
+        null,
+      )
+    : '';
+
   const myWallsLeft = game.wallsLeft[mySeat] ?? 0;
 
-  // In matched online games (real or seamless 3s fallback), show player names & ratings like Chess.com
-  const onlinePlayersBanner = (() => {
-    if (state.mode !== 'online') return '';
-    if (state.room && state.room.seats.length === 2) {
-      const oppSeat = state.room.seats.find((s) => s.seat !== mySeat);
-      if (!oppSeat) return '';
-      const oppRating = oppSeat.rating ?? state.profile.rating;
-      return `<div class="match-vs-bar">
-        <span class="vs-player">${renderAvatarBadge(state.profile.avatar, 'sm')} ${escapeHtml(state.profile.name)} <span class="vs-elo">${state.profile.rating}</span></span>
-        <span class="vs-tag">vs</span>
-        <span class="vs-player">${renderAvatarBadge(oppSeat.avatar, 'sm')} ${escapeHtml(oppSeat.name)} <span class="vs-elo">${oppRating}</span></span>
-      </div>`;
-    }
-    if (state.matchedOpponent) {
-      const opp = state.matchedOpponent;
-      return `<div class="match-vs-bar">
-        <span class="vs-player">${renderAvatarBadge(state.profile.avatar, 'sm')} ${escapeHtml(state.profile.name)} <span class="vs-elo">${state.profile.rating}</span></span>
-        <span class="vs-tag">vs</span>
-        <span class="vs-player">${renderAvatarBadge(opp.avatar, 'sm')} ${escapeHtml(opp.name)} <span class="vs-elo">${opp.rating}</span></span>
-      </div>`;
-    }
-    return '';
-  })();
-
   return `
+    <div class="chess-bg-grid" aria-hidden="true"></div>
     <header class="topbar">
       <button class="brand" id="btn-home" title="Home">
         <span class="brand-mark">${buildLogoSVG(18)}</span>
@@ -149,19 +211,18 @@ export function renderGameScreen(state: AppState, myTurn: boolean): string {
       </div>
     </header>
 
-    <main class="game-shell">
-      ${onlinePlayersBanner}
-      <section class="hud-bar" aria-label="Players">
-        ${chips}
-      </section>
+    <main class="game-shell chess-game-shell">
+      ${topBarHtml}
 
       ${dcSeat ? `<div class="reconnect-banner" id="reconnect-banner">⏱️ ${escapeHtml(dcSeat.name)} left — ${dcSecs}s to rejoin</div>` : ''}
 
-      <div class="board-frame">
+      <div class="board-frame chess-board-frame">
         ${buildBoardSVG(state, myTurn)}
       </div>
 
-      <section class="wall-dock" aria-label="Drag walls onto board">
+      ${bottomBarHtml}
+
+      <section class="wall-dock chess-dock" aria-label="Drag walls onto board">
         <div class="wall-handles">
           <div class="wall-handle${canDragWall ? '' : ' disabled'}" id="drag-wall-h" title="Drag horizontal wall">
             <span class="handle-bar h"></span>

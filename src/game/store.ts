@@ -32,6 +32,8 @@ export type Modal =
 
 export interface MatchedOpponent {
   name: string;
+  flag?: string;
+  country?: string;
   avatar: string;
   rating: number;
   difficulty: AIDifficulty;
@@ -56,6 +58,8 @@ export interface AppState {
   queued: boolean;
   joinInput: string;
   rematchRequested: boolean;
+  opponentWantsRematch: boolean;
+  opponentReaction: string | null;
   matchedOpponent: MatchedOpponent | null; // Seamless 3s matchmaking opponent (no bot label)
   lastRatingDelta: number | null;
   ratingRecordedForGame: boolean;
@@ -97,6 +101,8 @@ export function createAppState(): AppState {
     queued: false,
     joinInput: '',
     rematchRequested: false,
+    opponentWantsRematch: false,
+    opponentReaction: null,
     matchedOpponent: null,
     lastRatingDelta: null,
     ratingRecordedForGame: false,

@@ -4,28 +4,41 @@ export const INITIAL_RATING = 600;
 export const MIN_RATING = 100;
 
 export interface LevelInfo {
-  label: 'Noob' | 'Easy' | 'Medium' | 'Hard' | 'Expert' | 'Legendary';
+  label:
+    | 'Beginner'
+    | 'Casual'
+    | 'Intermediate'
+    | 'Club Player'
+    | 'Expert'
+    | 'Master'
+    | 'Grandmaster';
   difficulty: AIDifficulty;
   color: string;
 }
 
+/**
+ * Chess.com-style rating tiers.
+ */
 export function getLevelForRating(rating: number): LevelInfo {
-  if (rating < 350) {
-    return { label: 'Noob', difficulty: 'easy', color: '#8C7B6E' };
+  if (rating < 400) {
+    return { label: 'Beginner', difficulty: 'easy', color: '#9e9b94' };
   }
-  if (rating < 550) {
-    return { label: 'Easy', difficulty: 'easy', color: '#2E9E66' };
+  if (rating < 700) {
+    return { label: 'Casual', difficulty: 'easy', color: '#81b64c' };
   }
-  if (rating < 800) {
-    return { label: 'Medium', difficulty: 'medium', color: '#1F99A6' };
+  if (rating < 1000) {
+    return { label: 'Intermediate', difficulty: 'medium', color: '#22c1d6' };
   }
-  if (rating < 1100) {
-    return { label: 'Hard', difficulty: 'hard', color: '#D98218' };
+  if (rating < 1300) {
+    return { label: 'Club Player', difficulty: 'medium', color: '#f5a623' };
   }
-  if (rating < 1400) {
-    return { label: 'Expert', difficulty: 'hard', color: '#D94B38' };
+  if (rating < 1600) {
+    return { label: 'Expert', difficulty: 'hard', color: '#e66c37' };
   }
-  return { label: 'Legendary', difficulty: 'hard', color: '#7D4AD6' };
+  if (rating < 2000) {
+    return { label: 'Master', difficulty: 'hard', color: '#e04f4f' };
+  }
+  return { label: 'Grandmaster', difficulty: 'hard', color: '#a86cf0' };
 }
 
 /**
