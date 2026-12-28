@@ -32,11 +32,13 @@ import {
 import { OnlineClient } from './game/network';
 import { P2PRoomClient } from './game/p2pRoom';
 import {
+  mergeLeaderboardWithBots,
   pickBotOpeningGreeting,
   pickCountryBotIdentity,
   planBotPostGame,
   planBotTurn,
   reactToOpponentMove,
+  recordBotMatchForLeaderboard,
 } from './game/botEngine';
 import { incrementGamesFinished, resolvePostGamePopup } from './game/prompts';
 import { computeEloUpdate, pickMatchedDifficulty, pickMatchedRating } from './game/rating';
@@ -229,12 +231,16 @@ function recordRatingIfOnlineFinished(): void {
   online.setProfile(state.profile);
 
   if (state.matchedOpponent) {
+    const opp = state.matchedOpponent;
+    const oppDisplay = `${opp.flag ? `${opp.flag} ` : ''}${opp.name}`;
+    const botElo = computeEloUpdate(opp.rating, state.profile.rating - delta, !won);
+    recordBotMatchForLeaderboard(oppDisplay, opp.avatar, botElo.newRating, !won);
     void reportMatchResultOnServer(state.profile.playerId, oppRating, won, true).then((res) => {
       if (res?.user) {
         applyServerUser(res.user);
         state.lastRatingDelta = res.delta;
       }
-      if (res?.leaderboard) state.leaderboard = res.leaderboard;
+      state.leaderboard = mergeLeaderboardWithBots(res?.leaderboard ?? [], state.profile);
       render();
     });
   } else {
@@ -671,7 +677,7 @@ function handleServerMessage(msg: ServerMessage): void {
       if (state.screen === 'home') render();
       break;
     case 'leaderboard':
-      state.leaderboard = msg.entries;
+      state.leaderboard = mergeLeaderboardWithBots(msg.entries, state.profile);
       state.leaderboardLoading = false;
       if (state.modal === 'leaderboard') render();
       break;
@@ -759,7 +765,8 @@ async function fetchLiveLeaderboard(): Promise<void> {
   state.leaderboardLoading = true;
   render();
   try {
-    state.leaderboard = await fetchLeaderboardFromServer();
+    const entries = await fetchLeaderboardFromServer();
+    state.leaderboard = mergeLeaderboardWithBots(entries, state.profile);
     state.leaderboardLoading = false;
     render();
     return;
@@ -771,7 +778,7 @@ async function fetchLiveLeaderboard(): Promise<void> {
     online.getLeaderboard();
   } catch {
     state.leaderboardLoading = false;
-    state.leaderboard = [];
+    state.leaderboard = mergeLeaderboardWithBots([], state.profile);
     render();
   }
 }

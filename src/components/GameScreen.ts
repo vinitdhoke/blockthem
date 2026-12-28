@@ -80,15 +80,24 @@ function renderPlayerBar(
   reaction: string | null,
 ): string {
   const isLow = clockMs <= 20_000;
+  const maxPips = 10;
+  const filled = Math.max(0, Math.min(maxPips, wallsLeft));
+  const pips = Array.from(
+    { length: maxPips },
+    (_, i) => `<span class="wall-pip p${seat}${i < filled ? ' on' : ''}"></span>`,
+  ).join('');
   return `
     <div class="chess-player-bar p${seat}${active ? ' active' : ''}${elim ? ' eliminated' : ''}">
       <div class="chess-player-left">
         ${renderAvatarBadge(avatar, 'sm')}
         <div class="chess-player-meta">
-          <div class="chess-player-name">${escapeHtml(displayName)}</div>
+          <div class="chess-player-name-row">
+            <span class="chess-player-name">${escapeHtml(displayName)}</span>
+            ${rating !== null ? `<span class="chess-elo">(${rating})</span>` : ''}
+          </div>
           <div class="chess-player-sub">
-            ${rating !== null ? `<span class="chess-elo">${rating}</span>` : ''}
-            <span class="chess-walls"><span class="wall-icon"></span> ${wallsLeft}</span>
+            <span class="wall-pips" aria-label="${wallsLeft} walls left">${pips}</span>
+            <span class="chess-walls-num">${wallsLeft}</span>
           </div>
         </div>
         ${reaction ? `<div class="reaction-bubble" id="opp-reaction">${escapeHtml(reaction)}</div>` : ''}

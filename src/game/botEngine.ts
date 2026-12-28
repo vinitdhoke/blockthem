@@ -1,6 +1,6 @@
 import { chooseAIMove } from './ai';
 import { shortestPathLength } from './engine';
-import type { AIDifficulty, GameAction, GameState, PlayerId } from './types';
+import type { AIDifficulty, GameAction, GameState, LeaderboardEntry, PlayerId } from './types';
 
 /**
  * Standalone Human-Like Bot Engine for Blockthem.
@@ -303,3 +303,140 @@ export function planBotPostGame(
     rematchDelayMs: 1800 + Math.floor(Math.random() * 1900),
   };
 }
+
+// ---------------- Bot Leaderboard Integration ----------------
+
+const BOT_LB_KEY = 'blockthem_bot_lb_v1';
+
+interface StoredBotStats {
+  playerId: string;
+  name: string;
+  avatar: string;
+  rating: number;
+  wins: number;
+  losses: number;
+}
+
+function loadStoredBotStats(): Record<string, StoredBotStats> {
+  try {
+    const raw = localStorage.getItem(BOT_LB_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, StoredBotStats>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredBotStats(map: Record<string, StoredBotStats>): void {
+  try {
+    localStorage.setItem(BOT_LB_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+function seedRatingForBotIndex(i: number): number {
+  // Deterministic spread across Chess.com tiers (Beginner -> Grandmaster)
+  const anchors = [
+    1890, 1740, 1620, 1490, 1380, 1260, 1180, 1090, 995, 920,
+    855, 790, 735, 680, 640, 610, 585, 550, 515, 480,
+    440, 390, 340, 290,
+  ];
+  return anchors[i % anchors.length];
+}
+
+export function recordBotMatchForLeaderboard(
+  nameWithFlag: string,
+  avatar: string,
+  botNewRating: number,
+  botWon: boolean,
+): void {
+  const key = nameWithFlag.trim().toLowerCase();
+  const map = loadStoredBotStats();
+  const existing = map[key];
+  map[key] = {
+    playerId: `bot_${key.replace(/[^a-z0-9]/g, '_')}`,
+    name: nameWithFlag,
+    avatar,
+    rating: Math.max(100, Math.round(botNewRating)),
+    wins: (existing?.wins ?? 4) + (botWon ? 1 : 0),
+    losses: (existing?.losses ?? 3) + (botWon ? 0 : 1),
+  };
+  saveStoredBotStats(map);
+}
+
+/**
+ * Merges real server leaderboard entries with active country-wise bot entries
+ * and the current player, sorted cleanly by rating descending.
+ */
+export function mergeLeaderboardWithBots(
+  realEntries: LeaderboardEntry[],
+  selfProfile: { playerId: string; name: string; avatar: string; rating: number },
+): LeaderboardEntry[] {
+  const byId = new Map<string, LeaderboardEntry>();
+
+  // Real users first (always take priority)
+  for (const e of realEntries) {
+    byId.set(e.playerId, { ...e, rating: e.rating ?? 600 });
+  }
+
+  // Ensure current player always appears with their live rating
+  if (!byId.has(selfProfile.playerId)) {
+    byId.set(selfProfile.playerId, {
+      rank: 0,
+      playerId: selfProfile.playerId,
+      name: selfProfile.name,
+      avatar: selfProfile.avatar,
+      rating: selfProfile.rating,
+      wins: 0,
+      losses: 0,
+      games: 0,
+    });
+  }
+
+  // Add bots the player actually played (with updated ratings/W-L)
+  const stored = loadStoredBotStats();
+  for (const b of Object.values(stored)) {
+    if (!byId.has(b.playerId)) {
+      byId.set(b.playerId, {
+        rank: 0,
+        playerId: b.playerId,
+        name: b.name,
+        avatar: b.avatar,
+        rating: b.rating,
+        wins: b.wins,
+        losses: b.losses,
+        games: b.wins + b.losses,
+      });
+    }
+  }
+
+  // Fill out the rest of the country-wise pool so the leaderboard feels active
+  for (let i = 0; i < Math.min(20, COUNTRY_BOT_POOL.length); i++) {
+    const bot = COUNTRY_BOT_POOL[i];
+    const displayName = formatBotDisplayName(bot);
+    const id = `bot_${displayName.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+    if (!byId.has(id)) {
+      const rating = seedRatingForBotIndex(i);
+      const wins = 8 + ((i * 5) % 19);
+      const losses = 4 + ((i * 3) % 12);
+      byId.set(id, {
+        rank: 0,
+        playerId: id,
+        name: displayName,
+        avatar: bot.avatar,
+        rating,
+        wins,
+        losses,
+        games: wins + losses,
+      });
+    }
+  }
+
+  return [...byId.values()]
+    .sort((a, b) => (b.rating ?? 600) - (a.rating ?? 600))
+    .slice(0, 30)
+    .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+}
+

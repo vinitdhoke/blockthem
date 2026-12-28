@@ -2062,3 +2062,242 @@ body {
   color: #81b64c !important;
   border: 1.5px solid #3d3b37 !important;
 }
+
+/* =====================================================================
+   FONT & CONTRAST HARMONIZATION (Fixes all leftover light-theme colors)
+   ===================================================================== */
+.btn,
+.btn-cream {
+  background: linear-gradient(180deg, #3a3733 0%, #2f2d29 100%) !important;
+  border-color: #4a4742 !important;
+  color: #f3f1eb !important;
+  box-shadow: 0 3px 0 #181714 !important;
+}
+
+.btn-green {
+  background: linear-gradient(180deg, #91c656 0%, #81b64c 100%) !important;
+  border-color: #5d8f30 !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #4d7826 !important;
+}
+
+.btn-teal {
+  background: linear-gradient(180deg, #33cfe3 0%, #1fb6c4 100%) !important;
+  border-color: #117f8a !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #0e666f !important;
+}
+
+.btn-terracotta,
+.btn-danger {
+  background: linear-gradient(180deg, #ff7e6b 0%, #e65542 100%) !important;
+  border-color: #b03627 !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #8a281d !important;
+}
+
+.icon-btn {
+  color: #f3f1eb !important;
+}
+
+.icon-btn.active {
+  background: #3a3733 !important;
+  border-color: #81b64c !important;
+  color: #a9db72 !important;
+}
+
+.room-chip {
+  background: #2e2c29 !important;
+  border-color: #81b64c !important;
+  color: #a9db72 !important;
+}
+
+.lb-row {
+  background: #1e1d1a !important;
+  border: 1.5px solid #35332f !important;
+  color: #f3f1eb !important;
+}
+
+.lb-row.me {
+  background: rgba(129, 182, 76, 0.14) !important;
+  border-color: #81b64c !important;
+}
+
+.lb-rank,
+.lb-name {
+  color: #f3f1eb !important;
+}
+
+.lb-score,
+.lb-record,
+.lb-meta {
+  color: #a8a49b !important;
+}
+
+.chat-msg {
+  background: #1e1d1a !important;
+  border: 1px solid #35332f !important;
+  color: #f3f1eb !important;
+}
+
+.chat-msg.mine {
+  background: rgba(129, 182, 76, 0.22) !important;
+  border-color: #81b64c !important;
+  color: #f3f1eb !important;
+}
+
+.chat-msg-meta {
+  color: #b7b3aa !important;
+}
+
+.char-count {
+  color: #9e9b94 !important;
+}
+
+.player-chip {
+  background: #262522 !important;
+  border-color: #3d3b37 !important;
+  color: #f3f1eb !important;
+}
+
+.player-chip .chip-timer {
+  color: #b7b3aa !important;
+}
+
+.player-chip.active .chip-timer {
+  color: #ffffff !important;
+}
+
+.rating-delta.up {
+  background: rgba(129, 182, 76, 0.2) !important;
+  border: 1px solid #81b64c !important;
+  color: #b7e882 !important;
+}
+
+.rating-delta.down {
+  background: rgba(224, 79, 79, 0.2) !important;
+  border: 1px solid #e04f4f !important;
+  color: #ff9c9c !important;
+}
+
+.win-title.victory {
+  color: #a9db72 !important;
+}
+
+.win-title.defeat {
+  color: #ff8f80 !important;
+}
+
+.host-tag {
+  color: #f5c451 !important;
+}
+
+.pill-count {
+  background: #1b1a17 !important;
+  border: 1px solid #3d3b37 !important;
+  color: #f3f1eb !important;
+}
+
+.avatar-btn {
+  border-color: #3d3b37 !important;
+}
+
+.avatar-btn.active {
+  border-color: #81b64c !important;
+  box-shadow: 0 0 0 2px rgba(129, 182, 76, 0.45) !important;
+}
+
+.dock-wall-count {
+  color: #f3f1eb !important;
+  background: #1b1a17;
+  border: 1.5px solid #3d3b37;
+  border-radius: 10px;
+  padding: 5px 10px;
+}
+
+.handle-bar.h,
+.handle-bar.v {
+  background: #81b64c !important;
+  box-shadow: 0 0 8px rgba(129, 182, 76, 0.35);
+}
+
+/* =====================================================================
+   DUOORB / CHESS.COM TIGHT PORTRAIT GAMEPLAY UX
+   ===================================================================== */
+.topbar {
+  width: 100%;
+  max-width: 520px;
+  padding: 4px 2px 6px !important;
+  margin-bottom: 2px !important;
+}
+
+.chess-game-shell {
+  width: 100%;
+  max-width: 520px;
+  gap: 6px !important;
+  padding: 0 !important;
+}
+
+.chess-board-frame {
+  width: 100%;
+  max-width: 520px;
+  padding: 8px !important;
+  border-radius: 16px !important;
+}
+
+.chess-dock {
+  width: 100%;
+  max-width: 520px;
+  padding: 8px 10px !important;
+  gap: 8px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chess-player-bar {
+  padding: 6px 9px !important;
+  border-radius: 12px !important;
+}
+
+.chess-clock {
+  font-size: 0.96rem !important;
+  padding: 5px 11px !important;
+  border-radius: 8px !important;
+}
+
+.board-svg .tile {
+  stroke: rgba(255, 255, 255, 0.08) !important;
+}
+
+.chess-player-name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.wall-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+}
+
+.wall-pip {
+  width: 7px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.wall-pip.on.p0 { background: var(--p1); }
+.wall-pip.on.p1 { background: var(--p2); }
+.wall-pip.on.p2 { background: var(--p3); }
+.wall-pip.on.p3 { background: var(--p4); }
+
+.chess-walls-num {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #b7b3aa;
+  margin-left: 2px;
+}
