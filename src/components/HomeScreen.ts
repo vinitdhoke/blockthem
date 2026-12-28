@@ -57,10 +57,6 @@ export function renderHomeScreen(state: AppState): string {
 
         <div class="home-sub-actions">
           <button class="nav-pill" id="home-invite">📤 Invite</button>
-          <a
-            class="nav-pill"
-            href="intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.guardian.child;end"
-          >🛡️ Open Guardian</a>
           ${
             state.isInstalled
               ? ''
